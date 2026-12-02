@@ -173,7 +173,7 @@ globalThis.fetch = async () => new Response(JSON.stringify({ status: "accepted" 
   headers: { "Content-Type": "application/json" }
 });
 
-const { enroll, recoverEnrollmentPayment, checkEnrollmentPayment } = await import("../js/category-checkout.js");
+const { enroll, recoverEnrollmentPayment, checkEnrollmentPayment } = await import("../js/category-checkout.js?v=dp1");
 const expectedAmounts = {
   "short-term": [0, 9900, 29900],
   "long-term": [0, 19900, 39900],

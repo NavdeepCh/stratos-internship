@@ -3,8 +3,8 @@ import {
   createApplicationPayload,
   getOrCreateRequestId,
   savePendingRegistration
-} from "./category-enrollment.js";
-import { getInternshipCategory, getInternshipPlan } from "./internship-catalog.js";
+} from "./category-enrollment.js?v=dp1";
+import { getInternshipCategory, getInternshipPlan } from "./internship-catalog.js?v=dp1";
 
 const REGISTRATION_API = "https://stratos-register.stratos-global.workers.dev";
 const PAYMENT_API = "https://stratos-payment.stratos-global.workers.dev";
@@ -147,11 +147,11 @@ async function getCurrentStudent(email, phone = "", onMobileVerificationRequired
   if (mockServices?.getCurrentStudent) {
     return mockServices.getCurrentStudent(email);
   }
-  const { auth } = await import("./firebase.js");
+  const { auth } = await import("./firebase.js?v=dp1");
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user || user.isAnonymous) {
-    const { beginMobileSignIn } = await import("./firebase.js");
+    const { beginMobileSignIn } = await import("./firebase.js?v=dp1");
     await beginMobileSignIn(phone);
     onMobileVerificationRequired?.();
     throw new Error("A secure verification code was sent to your mobile. Enter it below to continue.");
@@ -164,7 +164,7 @@ async function getCurrentStudent(email, phone = "", onMobileVerificationRequired
     if (!phoneDigits || user.phoneNumber) {
       throw new Error("Use the verified mobile number for this account, or sign in with its verified email.");
     }
-    const { beginMobileSignIn } = await import("./firebase.js");
+    const { beginMobileSignIn } = await import("./firebase.js?v=dp1");
     await beginMobileSignIn(phone);
     onMobileVerificationRequired?.();
     throw new Error("A secure verification code was sent to your mobile. Enter it below to continue.");
