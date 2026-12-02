@@ -21,40 +21,89 @@
         <span class="font-black">STRATOS <small class="block text-[9px] tracking-widest text-[var(--muted)]">VIRTUAL INTERNSHIPS</small></span>
       </a>
       <h1 class="text-3xl font-black mb-2">Student Sign In</h1>
-      <p class="text-sm text-[var(--muted)] mb-6">Use the email address registered for your internship.</p>
-      <form id="signInForm" class="space-y-4">
-        <label class="block text-xs font-bold">Registered Email Address
-          <input id="signInEmail" type="email" required autocomplete="email" class="mt-2 w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">
+      <p class="text-sm text-[var(--muted)] mb-6">Sign in with the mobile number connected to your student account. We verify it before showing private internship records.</p>
+      <form id="mobileSignInForm" class="space-y-4">
+        <label class="block text-xs font-bold">Mobile Number
+          <div class="mt-2 flex gap-2"><span class="p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">+91</span><input id="signInPhone" type="tel" required pattern="[0-9]{10}" maxlength="10" inputmode="numeric" autocomplete="tel-national" class="w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50"></div>
         </label>
-        <button type="submit" class="w-full bg-[var(--green)] text-[#1c2418] py-3 rounded-xl text-xs font-black uppercase">Send Secure Sign-In Link</button>
+        <button type="submit" class="w-full bg-[var(--green)] text-[#1c2418] py-3 rounded-xl text-xs font-black uppercase">Send Verification Code</button>
       </form>
+      <form id="mobileCodeForm" class="hidden mt-4 space-y-3">
+        <label class="block text-xs font-bold">6-digit verification code
+          <input id="signInCode" type="text" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="mt-2 w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">
+        </label>
+        <button type="submit" class="w-full bg-[var(--green)] text-[#1c2418] py-3 rounded-xl text-xs font-black uppercase">Verify and Sign In</button>
+        <button id="resendMobileCode" type="button" class="w-full text-sm font-bold text-[var(--muted)]">Send a new code</button>
+      </form>
+      <div id="phoneAuthRecaptcha" aria-hidden="true" class="absolute h-px w-px overflow-hidden"></div>
+      <details class="mt-6 border-t border-[var(--line)] pt-4">
+        <summary class="cursor-pointer text-sm font-bold">Use a secure email sign-in link instead</summary>
+        <form id="emailSignInForm" class="mt-4 space-y-4">
+          <label class="block text-xs font-bold">Registered Email Address
+            <input id="signInEmail" type="email" autocomplete="email" class="mt-2 w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">
+          </label>
+          <button type="submit" class="w-full border border-[var(--line)] py-3 rounded-xl text-xs font-black uppercase">Send Email Sign-In Link</button>
+        </form>
+      </details>
       <p id="signInStatus" role="status" class="mt-4 text-sm text-[var(--muted)]"></p>
     </section>
   </main>
   <script type="module">
-    import { completePasswordlessSignIn, safePostSignInPath, sendPasswordlessLink, waitForAuthState } from "/js/firebase.js";
-    const form=document.querySelector("#signInForm");
+    import { beginMobileSignIn, completePasswordlessSignIn, confirmMobileSignIn, safePostSignInPath, sendPasswordlessLink, waitForAuthState } from "/js/firebase.js";
+    const mobileForm=document.querySelector("#mobileSignInForm");
+    const codeForm=document.querySelector("#mobileCodeForm");
+    const emailForm=document.querySelector("#emailSignInForm");
     const status=document.querySelector("#signInStatus");
-    const submit=form.querySelector('button[type="submit"]');
+    const phone=document.querySelector("#signInPhone");
+    const submit=mobileForm.querySelector('button[type="submit"]');
     const next=safePostSignInPath(new URLSearchParams(window.location.search).get("next"));
-    form.addEventListener("submit",async(event)=>{
+    async function sendCode(button=submit){
+      button.disabled=true;
+      button.setAttribute("aria-busy","true");
+      try{
+        await beginMobileSignIn(phone.value,"phoneAuthRecaptcha");
+        codeForm.classList.remove("hidden");
+        document.querySelector("#signInCode").focus();
+        status.textContent="A secure verification code was sent to your mobile.";
+      }catch(error){status.textContent=error.message||"Mobile verification could not be started.";}
+      finally{button.disabled=false;button.removeAttribute("aria-busy");}
+    }
+    mobileForm.addEventListener("submit",async(event)=>{
       event.preventDefault();
       if(submit.disabled)return;
-      submit.disabled=true;
-      submit.setAttribute("aria-busy","true");
-      submit.textContent="Sending…";
-      status.textContent="Sending secure sign-in link...";
+      await sendCode();
+    });
+    document.querySelector("#resendMobileCode").addEventListener("click",()=>sendCode(document.querySelector("#resendMobileCode")));
+    codeForm.addEventListener("submit",async(event)=>{
+      event.preventDefault();
+      const button=codeForm.querySelector('button[type="submit"]');
+      if(button.disabled)return;
+      button.disabled=true;
+      status.textContent="Verifying your mobile number…";
       try{
-        await sendPasswordlessLink(document.querySelector("#signInEmail").value.trim(),next);
+        await confirmMobileSignIn(document.querySelector("#signInCode").value);
+        window.location.replace(next);
+      }catch(error){status.textContent=error.message||"The code could not be verified.";}
+      finally{button.disabled=false;}
+    });
+    emailForm.addEventListener("submit",async(event)=>{
+      event.preventDefault();
+      const email=document.querySelector("#signInEmail").value.trim();
+      if(!email){document.querySelector("#signInEmail").focus();return;}
+      const button=emailForm.querySelector('button[type="submit"]');
+      button.disabled=true;
+      status.textContent="Sending secure email sign-in link…";
+      try{
+        await sendPasswordlessLink(email,next);
         status.textContent="Check your email and open the sign-in link.";
-      }catch(error){status.textContent=error.message||"Sign-in link could not be sent.";}
-      finally{submit.disabled=false;submit.removeAttribute("aria-busy");submit.textContent="Send Secure Sign-In Link";}
+      }catch(error){status.textContent=error.message||"Email sign-in link could not be sent.";}
+      finally{button.disabled=false;}
     });
     completePasswordlessSignIn().then((user)=>{
       if(user) window.location.replace(next);
     }).catch((error)=>{status.textContent=error.message||"Sign-in could not be completed.";});
     waitForAuthState().then((user)=>{
-      if(user?.emailVerified) window.location.replace(next);
+      if(user?.emailVerified||user?.phoneNumber) window.location.replace(next);
     });
   </script>
 </body>

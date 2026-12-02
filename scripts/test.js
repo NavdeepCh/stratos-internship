@@ -19,6 +19,7 @@ const scripts = [
   ["scripts/test-inline-scripts.js"],
   ["scripts/test-internship-catalog.js"],
   ["scripts/test-category-enrollment.js"],
+  ["scripts/test-category-checkout.js"],
   ["scripts/test-notification-worker.js"]
 ];
 

@@ -1,5 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, isSignInWithEmailLink, onAuthStateChanged, signInWithEmailLink, sendSignInLinkToEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+  getAuth,
+  isSignInWithEmailLink,
+  onAuthStateChanged,
+  RecaptchaVerifier,
+  signInWithEmailLink,
+  signInWithPhoneNumber,
+  sendSignInLinkToEmail
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 export const firebaseConfig = {
@@ -15,6 +23,34 @@ export const firebaseConfig = {
 export const app = initializeApp(firebaseConfig, "stratos-portal");
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+let mobileConfirmation = null;
+let mobileRecaptcha = null;
+
+export async function beginMobileSignIn(phone, containerId = "phoneAuthRecaptcha") {
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  const phoneNumber = digits.length === 10 ? `+91${digits}` : digits.startsWith("91") ? `+${digits}` : "";
+  if (!/^\+91\d{10}$/.test(phoneNumber)) {
+    throw new Error("Enter a valid 10-digit Indian mobile number.");
+  }
+  const container = document.getElementById(containerId);
+  if (!container) throw new Error("Secure mobile verification could not be initialized.");
+  if (!mobileRecaptcha) {
+    mobileRecaptcha = new RecaptchaVerifier(auth, container, { size: "invisible" });
+  }
+  mobileConfirmation = await signInWithPhoneNumber(auth, phoneNumber, mobileRecaptcha);
+  return phoneNumber;
+}
+
+export async function confirmMobileSignIn(code) {
+  if (!mobileConfirmation) throw new Error("Request a new verification code first.");
+  const verificationCode = String(code ?? "").trim();
+  if (!/^\d{6}$/.test(verificationCode)) {
+    throw new Error("Enter the 6-digit verification code.");
+  }
+  const credential = await mobileConfirmation.confirm(verificationCode);
+  mobileConfirmation = null;
+  return credential.user;
+}
 
 export function waitForAuthState() {
   return new Promise((resolve) => {

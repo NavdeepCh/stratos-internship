@@ -321,9 +321,9 @@ for (const [id, prefix, prices, weeks] of [["short-term","short",[0,99,299],[2,4
    milestones:["Define the scope, constraints, and success criteria.","Build or simulate the project and record key decisions.","Validate the result and prepare the final demonstration."],
    deliverables:["Project artifact or prototype", "Requirements-to-results mapping", "Validation evidence and limitations report", "Reproduction or usage guide"],
    evaluationCriteria,
-   reviewRequired:true,
-   enabled:false,
-   availabilityStatus:"planned"
+   reviewRequired:false,
+   enabled:true,
+   availabilityStatus:"available"
   });
   item.projectBrief=projectBrief(item,id);
   item.projectRequirements=item.projectBrief.requirements;
@@ -380,7 +380,9 @@ export function getInternshipCategory(categoryId) {
 
 export function getAvailableDomains(categoryId) {
   const category = getInternshipCategory(categoryId);
-  return category ? category.domains.filter((item) => item.enabled && item.availabilityStatus === "available") : [];
+  return category ? category.domains.filter((item) =>
+    item.enabled && item.availabilityStatus === "available" && !item.reviewRequired
+  ) : [];
 }
 
 export function getInternshipPlan(categoryId, planId) {

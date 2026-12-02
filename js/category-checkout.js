@@ -14,8 +14,18 @@ const REGISTRATION_ID_PATTERN = /^SGE-\d{2}-INT-\d{6}$/;
 const CATEGORY_IDS = ["short-term", "long-term", "summer"];
 let razorpayScriptPromise;
 
+function localTestServices() {
+  const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  const services = window.__STRATOS_CATEGORY_SERVICES__;
+  return isLocalHost && window.__STRATOS_TEST_MODE__ === true
+    && typeof services?.request === "function"
+    && typeof services?.getCurrentStudent === "function"
+    ? services
+    : null;
+}
+
 function assertCheckoutEnvironment() {
-  if (window.location.hostname !== PRODUCTION_HOSTNAME && window.__STRATOS_TEST_MODE__ !== true) {
+  if (window.location.hostname !== PRODUCTION_HOSTNAME && !localTestServices()) {
     throw new Error("Enrollment checkout is available only on the official Stratos site.");
   }
 }
@@ -24,7 +34,7 @@ function validRazorpayKeyId(keyId) {
   if (window.location.hostname === PRODUCTION_HOSTNAME) {
     return typeof keyId === "string" && keyId.startsWith("rzp_live_");
   }
-  return window.__STRATOS_TEST_MODE__ === true
+  return Boolean(localTestServices())
     && typeof keyId === "string"
     && keyId.startsWith("rzp_test_");
 }
@@ -60,6 +70,10 @@ async function requestRegistrationNotification(registrationId, user, event) {
 }
 
 async function request(base, path, { body, token, signal } = {}) {
+  const mockServices = localTestServices();
+  if (mockServices?.request) {
+    return mockServices.request({ base, path, body, token, signal });
+  }
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 15_000);
   if (signal) signal.addEventListener("abort", () => controller.abort(), { once: true });
@@ -128,17 +142,32 @@ function validateCapabilities(registration, payment, category, domain, plan) {
   }
 }
 
-async function getCurrentStudent(email) {
+async function getCurrentStudent(email, phone = "", onMobileVerificationRequired) {
+  const mockServices = localTestServices();
+  if (mockServices?.getCurrentStudent) {
+    return mockServices.getCurrentStudent(email);
+  }
   const { auth } = await import("./firebase.js");
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user || user.isAnonymous) {
-    const next = `${window.location.pathname}#application`;
-    window.location.assign(`/sign-in?next=${encodeURIComponent(next)}`);
-    throw new Error("Sign in to continue. Your selected domain and plan have been saved.");
+    const { beginMobileSignIn } = await import("./firebase.js");
+    await beginMobileSignIn(phone);
+    onMobileVerificationRequired?.();
+    throw new Error("A secure verification code was sent to your mobile. Enter it below to continue.");
   }
-  if (!user.emailVerified) {
-    throw new Error("Verify your Stratos account email before enrolling.");
+  const phoneDigits = String(phone ?? "").replace(/\D/g, "");
+  const verifiedPhoneMatches = /^\d{10}$/.test(phoneDigits)
+    && user.phoneNumber === `+91${phoneDigits}`;
+  if (verifiedPhoneMatches) return user;
+  if (!user.emailVerified || (email && user.email?.trim().toLowerCase() !== email.trim().toLowerCase())) {
+    if (!phoneDigits || user.phoneNumber) {
+      throw new Error("Use the verified mobile number for this account, or sign in with its verified email.");
+    }
+    const { beginMobileSignIn } = await import("./firebase.js");
+    await beginMobileSignIn(phone);
+    onMobileVerificationRequired?.();
+    throw new Error("A secure verification code was sent to your mobile. Enter it below to continue.");
   }
   if (email && user.email?.trim().toLowerCase() !== email.trim().toLowerCase()) {
     throw new Error("Use the email address verified on your Stratos account.");
@@ -181,21 +210,52 @@ async function getVerifiedPaymentStatus(registrationId, checkoutToken, expectedA
       || result.amountPaidPaise !== expectedAmount) {
       throw new Error("The recorded payment status or amount does not match this plan. Contact support; do not pay again.");
     }
-    return true;
+    return { confirmed: true, pending: false, response: result };
   }
-  return false;
+  const paymentState = String(
+    result.paymentState
+      || result.paymentGatewayStatus
+      || result.verificationStatus
+      || result.status
+      || ""
+  ).toLowerCase();
+  const pending = result.paymentPending === true
+    || result.verificationPending === true
+    || ["created", "authorized", "processing", "pending", "verification_pending"].includes(paymentState);
+  return { confirmed: false, pending, response: result };
 }
 
 async function openCheckout({ registrationId, checkoutToken, plan, order, user }) {
+  const mockServices = localTestServices();
+  if (mockServices?.openCheckout) {
+    const response = await mockServices.openCheckout({ registrationId, checkoutToken, plan, order, user });
+    const verified = await request(PAYMENT_API, "/verify-payment", {
+      body: {
+        registrationId,
+        razorpay_payment_id: response.razorpay_payment_id,
+        razorpay_order_id: response.razorpay_order_id,
+        razorpay_signature: response.razorpay_signature
+      },
+      token: checkoutToken
+    });
+    if (verified.success !== true
+      || verified.paymentVerified !== true
+      || verified.status !== "Paid"
+      || verified.amountPaidPaise !== plan.pricePaise
+      || verified.paymentGatewayStatus !== "captured") {
+      throw new Error("Payment is not authoritatively verified yet. Check My Internships before retrying.");
+    }
+    return verified;
+  }
   await loadRazorpay();
   return new Promise((resolve, reject) => {
     let settled = false;
     let verifying = false;
-    const finish = (error) => {
+    const finish = (error, value) => {
       if (settled) return;
       settled = true;
       if (error) reject(error);
-      else resolve();
+      else resolve(value);
     };
     const checkout = new window.Razorpay({
       key: order.key_id,
@@ -225,7 +285,7 @@ async function openCheckout({ registrationId, checkoutToken, plan, order, user }
             || verified.paymentGatewayStatus !== "captured") {
             throw new Error("Payment is not authoritatively verified yet. Check My Internships before retrying.");
           }
-          finish();
+          finish(null, verified);
         } catch (error) {
           finish(error);
         }
@@ -243,10 +303,15 @@ async function openCheckout({ registrationId, checkoutToken, plan, order, user }
   });
 }
 
-export async function enroll({ category, domain, plan, fields }, statusNode) {
+export async function enroll({ category, domain, plan, fields }, options = {}) {
+  const statusNode = options.statusNode;
+  const progress = (message) => {
+    if (statusNode) statusNode.textContent = message;
+    options.onProgress?.(message);
+  };
   if (!statusNode) throw new Error("Enrollment status display is unavailable.");
   assertCheckoutEnvironment();
-  const user = await getCurrentStudent(String(fields.email || ""));
+  const user = await getCurrentStudent(String(fields.email || ""), String(fields.phone || ""), options.onMobileVerificationRequired);
   const { key: requestKey, requestId } = getOrCreateRequestId(user.uid, {
     categoryId: category.id,
     domainId: domain.id,
@@ -271,6 +336,7 @@ export async function enroll({ category, domain, plan, fields }, statusNode) {
     || registration.expectedAmountPaise !== plan.pricePaise) {
     throw new Error("The registration response did not match your selected category, domain, plan, and price.");
   }
+  options.onRegistrationCreated?.(registration);
   await requestRegistrationNotification(registration.registrationId, user, "registration");
 
   if (plan.pricePaise === 0) {
@@ -280,9 +346,7 @@ export async function enroll({ category, domain, plan, fields }, statusNode) {
       throw new Error("Free enrollment is awaiting confirmation. No payment was started.");
     }
     clearPendingRegistration(user.uid, requestKey, registration.registrationId);
-    statusNode.textContent = "Free enrollment confirmed. Opening My Internships…";
-    window.location.assign("/my-internships");
-    return;
+    return { registration, confirmed: true, paymentStatus: "Not Required" };
   }
 
   if (typeof registration.checkoutToken !== "string" || registration.checkoutToken.length < 20) {
@@ -290,16 +354,19 @@ export async function enroll({ category, domain, plan, fields }, statusNode) {
   }
   savePendingRegistration(user.uid, requestKey, registration);
 
-  if (registrationWasPaid(registration, plan.pricePaise)
-    || await getVerifiedPaymentStatus(registration.registrationId, registration.checkoutToken, plan.pricePaise)) {
+  const paymentStatus = registrationWasPaid(registration, plan.pricePaise)
+    ? { confirmed: true, pending: false }
+    : await getVerifiedPaymentStatus(registration.registrationId, registration.checkoutToken, plan.pricePaise);
+  if (paymentStatus.confirmed) {
     clearPendingRegistration(user.uid, requestKey, registration.registrationId);
     await requestRegistrationNotification(registration.registrationId, user, "payment");
-    statusNode.textContent = "Payment is verified. Opening My Internships…";
-    window.location.assign("/my-internships");
-    return;
+    return { registration, confirmed: true, paymentStatus: "Paid" };
+  }
+  if (paymentStatus.pending) {
+    throw new Error("Payment verification is still in progress for this registration. Do not retry until its status is checked.");
   }
 
-  statusNode.textContent = "Creating a secure order for the verified plan amount…";
+  progress("Creating a secure order for the selected package amount…");
   const order = await request(PAYMENT_API, "/create-order", {
     body: {
       registrationId: registration.registrationId,
@@ -316,8 +383,8 @@ export async function enroll({ category, domain, plan, fields }, statusNode) {
     throw new Error("The secure order does not match the selected plan. Checkout blocked.");
   }
 
-  statusNode.textContent = "Opening Razorpay. Your payment is confirmed only after server verification.";
-  await openCheckout({
+  progress("Opening Razorpay. Your payment is confirmed only after server verification.");
+  const verification = await openCheckout({
     registrationId: registration.registrationId,
     checkoutToken: registration.checkoutToken,
     plan,
@@ -326,16 +393,25 @@ export async function enroll({ category, domain, plan, fields }, statusNode) {
   });
   clearPendingRegistration(user.uid, requestKey, registration.registrationId);
   await requestRegistrationNotification(registration.registrationId, user, "payment");
-  statusNode.textContent = "Payment verified. Opening My Internships…";
-  window.location.assign("/my-internships");
+  return {
+    registration: {
+      ...registration,
+      paymentStatus: verification.status,
+      paymentVerified: verification.paymentVerified,
+      amountPaidPaise: verification.amountPaidPaise,
+      paymentGatewayStatus: verification.paymentGatewayStatus
+    },
+    confirmed: true,
+    paymentStatus: "Paid"
+  };
 }
 
-export async function recoverEnrollmentPayment(registrationId, statusNode) {
+export async function recoverEnrollmentPayment(registrationId, statusNode, phone = "", onMobileVerificationRequired) {
   assertCheckoutEnvironment();
   if (!REGISTRATION_ID_PATTERN.test(registrationId || "")) {
     throw new Error("The registration ID is invalid.");
   }
-  const user = await getCurrentStudent("");
+  const user = await getCurrentStudent("", phone, onMobileVerificationRequired);
   const registration = await request(REGISTRATION_API, "/recover-category-registration", {
     body: { registrationId },
     token: await user.getIdToken()
@@ -361,11 +437,13 @@ export async function recoverEnrollmentPayment(registrationId, statusNode) {
     request(PAYMENT_API, "/capabilities")
   ]);
   validateCapabilities(registrationCapabilities, paymentCapabilities, category, domain, plan);
-  if (await getVerifiedPaymentStatus(registrationId, registration.checkoutToken, plan.pricePaise)) {
+  const currentStatus = await getVerifiedPaymentStatus(registrationId, registration.checkoutToken, plan.pricePaise);
+  if (currentStatus.confirmed) {
     await requestRegistrationNotification(registrationId, user, "payment");
-    statusNode.textContent = "Payment is verified. Refreshing this registration…";
-    window.location.reload();
-    return;
+    return { registration, confirmed: true, paymentStatus: "Paid" };
+  }
+  if (currentStatus.pending) {
+    throw new Error("Payment verification is still in progress. Do not retry yet; check the status again shortly.");
   }
   const order = await request(PAYMENT_API, "/create-order", {
     body: { registrationId, receipt: registrationId, planId: plan.id },
@@ -379,7 +457,7 @@ export async function recoverEnrollmentPayment(registrationId, statusNode) {
     throw new Error("The secure order does not match the selected plan. Checkout blocked.");
   }
   statusNode.textContent = "Payment is pending. Opening secure checkout; the server will verify any payment before marking it paid.";
-  await openCheckout({
+  const verification = await openCheckout({
     registrationId,
     checkoutToken: registration.checkoutToken,
     plan,
@@ -387,6 +465,56 @@ export async function recoverEnrollmentPayment(registrationId, statusNode) {
     user
   });
   await requestRegistrationNotification(registrationId, user, "payment");
-  statusNode.textContent = "Payment is verified. Refreshing this registration…";
-  window.location.reload();
+  return {
+    registration: {
+      ...registration,
+      paymentStatus: verification.status,
+      paymentVerified: verification.paymentVerified,
+      amountPaidPaise: verification.amountPaidPaise,
+      paymentGatewayStatus: verification.paymentGatewayStatus
+    },
+    confirmed: true,
+    paymentStatus: "Paid"
+  };
+}
+
+export async function checkEnrollmentPayment(registrationId, phone = "", onMobileVerificationRequired) {
+  assertCheckoutEnvironment();
+  if (!REGISTRATION_ID_PATTERN.test(registrationId || "")) {
+    throw new Error("The registration ID is invalid.");
+  }
+  const user = await getCurrentStudent("", phone, onMobileVerificationRequired);
+  const registration = await request(REGISTRATION_API, "/recover-category-registration", {
+    body: { registrationId },
+    token: await user.getIdToken()
+  });
+  if (registration.registrationId !== registrationId
+    || !CATEGORY_IDS.includes(registration.categoryId)
+    || typeof registration.checkoutToken !== "string"
+    || registration.checkoutToken.length < 20) {
+    throw new Error("The registration service could not authorize status checking for this account.");
+  }
+  const category = getInternshipCategory(registration.categoryId);
+  const plan = getInternshipPlan(registration.categoryId, registration.planId);
+  if (!category || !plan || registration.expectedAmountPaise !== plan.pricePaise) {
+    throw new Error("The registration does not match an approved package.");
+  }
+  if (plan.pricePaise === 0) {
+    return { confirmed: registration.registrationStatus === "Confirmed", registration, paymentStatus: "Not Required" };
+  }
+  const currentStatus = await getVerifiedPaymentStatus(
+    registrationId,
+    registration.checkoutToken,
+    plan.pricePaise
+  );
+  return currentStatus.confirmed
+    ? { confirmed: true, registration, paymentStatus: "Paid" }
+    : {
+      confirmed: false,
+      registration,
+      pending: currentStatus.pending,
+      message: currentStatus.pending
+        ? "Payment verification is still in progress. Do not retry until this status changes."
+        : "No verified payment is recorded yet. You can retry payment for this saved registration."
+    };
 }
