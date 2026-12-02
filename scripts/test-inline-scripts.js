@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -22,6 +23,16 @@ let checked = 0;
 try {
   for (const relativePath of files) {
     const html = await readFile(join(root, relativePath), "utf8");
+    if (relativePath === "index.html") {
+      assert.doesNotMatch(html, /BETA STAGE|stratosBetaBuild/i,
+        "homepage must not expose internal beta build markers");
+      assert.doesNotMatch(html, /<script\b[^>]*src=["']https:\/\/checkout\.razorpay\.com/i,
+        "homepage must not load Razorpay until checkout is requested");
+      assert.match(html, /script\.src = "https:\/\/checkout\.razorpay\.com\/v1\/checkout\.js"/,
+        "homepage checkout loads Razorpay on demand");
+      assert.match(html, /await loadRazorpay\(\)/,
+        "homepage waits for Razorpay before opening checkout");
+    }
     const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi);
     for (const [, attributes, source] of scripts) {
       if (/\bsrc\s*=/i.test(attributes) || !source.trim()) continue;

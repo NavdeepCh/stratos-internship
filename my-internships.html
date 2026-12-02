@@ -20,14 +20,41 @@
     <a href="/" class="flex items-center gap-3"><img src="/stratos-logo.svg" alt="" class="w-12 h-12 rounded-xl"><span class="font-black">STRATOS</span></a>
     <button id="signOut" class="border border-[var(--line)] px-4 py-2 text-xs font-bold rounded">Sign Out</button>
   </header>
-  <main class="max-w-6xl mx-auto px-4 py-12">
-    <h1 class="text-4xl font-black mb-2">My Internships</h1>
-    <p id="welcome" class="text-[var(--muted)] mb-10">Loading your internships...</p>
+  <main class="max-w-6xl mx-auto px-4 py-10 sm:py-12">
+    <section class="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="text-xs font-extrabold uppercase tracking-widest text-[var(--muted)]">Student portal</p>
+        <h1 class="mt-2 text-4xl font-black">My Internships</h1>
+        <p id="welcome" class="mt-2 text-sm text-[var(--muted)]">Loading your internships…</p>
+      </div>
+      <a href="/" class="rounded-lg bg-[var(--green)] px-5 py-3 text-xs font-black">Apply for Another Internship</a>
+    </section>
+    <section class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Internship summary">
+      <div class="rounded-xl border border-[var(--line)] bg-white p-4"><span class="text-xs text-[var(--muted)]">Total</span><strong id="totalCount" class="mt-1 block text-2xl">—</strong></div>
+      <div class="rounded-xl border border-[var(--line)] bg-white p-4"><span class="text-xs text-[var(--muted)]">Active</span><strong id="activeCount" class="mt-1 block text-2xl">—</strong></div>
+      <div class="rounded-xl border border-[var(--line)] bg-white p-4"><span class="text-xs text-[var(--muted)]">Completed</span><strong id="completedCount" class="mt-1 block text-2xl">—</strong></div>
+      <div class="rounded-xl border border-[var(--line)] bg-white p-4"><span class="text-xs text-[var(--muted)]">Certificates</span><strong id="certificateCount" class="mt-1 block text-2xl">—</strong></div>
+    </section>
     <p id="portalNotice" role="status" aria-live="polite" class="hidden mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"></p>
-    <div id="enrollmentGrid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    <section id="portalError" role="alert" class="hidden mb-6 rounded-xl border border-red-200 bg-white p-5 text-sm">
+      <p>Your internship records could not be loaded. No records are being assumed.</p>
+      <button id="retryLoad" type="button" class="mt-3 rounded-lg border border-[var(--line)] px-4 py-2 font-bold">Try again</button>
+    </section>
+    <section id="emptyState" hidden class="mb-8 rounded-2xl border border-[var(--line)] bg-white p-6 sm:p-8">
+      <p class="text-xs font-extrabold uppercase tracking-widest text-[var(--muted)]">Your journey starts here</p>
+      <h2 class="mt-2 text-2xl font-black">No Internships Yet</h2>
+      <p class="mt-2 max-w-2xl text-sm text-[var(--muted)]">Choose an internship to explore its projects, duration and enrollment options.</p>
+      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <a href="/" class="rounded-xl border border-[var(--line)] p-4 hover:border-[var(--ink)]"><strong>Instant Internship</strong><span class="mt-1 block text-xs text-[var(--muted)]">Explore the featured program</span></a>
+        <a href="/short-term" class="rounded-xl border border-[var(--line)] p-4 hover:border-[var(--ink)]"><strong>Short-Term</strong><span class="mt-1 block text-xs text-[var(--muted)]">2–6 week packages</span></a>
+        <a href="/long-term" class="rounded-xl border border-[var(--line)] p-4 hover:border-[var(--ink)]"><strong>Long-Term</strong><span class="mt-1 block text-xs text-[var(--muted)]">8–16 week packages</span></a>
+        <a href="/summer" class="rounded-xl border border-[var(--line)] p-4 hover:border-[var(--ink)]"><strong>Summer</strong><span class="mt-1 block text-xs text-[var(--muted)]">4–8 week packages</span></a>
+      </div>
+    </section>
+    <div id="enrollmentGrid" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3"></div>
   </main>
   <script type="module">
-    import { requireStudent, signOutStudent } from "/js/auth.js";
+    import { redirectToSignIn, requireStudent, signOutStudent } from "/js/auth.js";
     import { getStudentEnrollmentCollection } from "/js/enrollment-service.js";
     import { getInternshipPlan } from "/js/internship-catalog.js";
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -46,18 +73,48 @@
         return "";
       }
     };
-    document.querySelector("#signOut").addEventListener("click",signOutStudent);
-    requireStudent(async(user) => {
-      document.querySelector("#welcome").textContent = `Welcome back, ${user.displayName || user.email || "student"}`;
-      const grid=document.querySelector("#enrollmentGrid");
-      const notice = document.querySelector("#portalNotice");
+    const signOutButton = document.querySelector("#signOut");
+    signOutButton.addEventListener("click", async () => {
+      signOutButton.disabled = true;
       try {
-        const { enrollments, categoryRecordsUnavailable } = await getStudentEnrollmentCollection(user);
-        if (categoryRecordsUnavailable) {
-          notice.textContent = "Some category registrations could not be loaded. Existing records are shown where available; refresh later to check again.";
-          notice.classList.remove("hidden");
+        await signOutStudent();
+      } catch {
+        document.querySelector("#portalNotice").textContent = "Sign out could not be confirmed. Please retry.";
+        document.querySelector("#portalNotice").classList.remove("hidden");
+        signOutButton.disabled = false;
+      }
+    });
+    const grid = document.querySelector("#enrollmentGrid");
+    const portalError = document.querySelector("#portalError");
+    async function loadDashboard() {
+      portalError.classList.add("hidden");
+      grid.replaceChildren();
+      document.querySelector("#emptyState").hidden = true;
+      document.querySelector("#welcome").textContent = "Loading your internships…";
+      try {
+        const student = await requireStudent();
+        if (!student) return;
+        const maskedMobile = typeof student.maskedMobile === "string" ? student.maskedMobile : "";
+        document.querySelector("#welcome").textContent = maskedMobile
+          ? `Welcome${student.displayName ? `, ${student.displayName}` : ""} · ${maskedMobile}`
+          : `Welcome${student.displayName ? `, ${student.displayName}` : ""}`;
+        const { enrollments } = await getStudentEnrollmentCollection();
+        const normalizedStatus = (value) => String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ");
+        const activeCount = enrollments.filter((item) => ["active", "in progress", "ongoing", "started"].includes(normalizedStatus(item.projectStatus || item.internshipStatus))).length;
+        const completedCount = enrollments.filter((item) => ["complete", "completed"].includes(normalizedStatus(item.projectStatus || item.internshipStatus))).length;
+        const certificateCount = enrollments.filter((item) => {
+          const state = normalizedStatus(item.certificateStatus);
+          return Boolean(secureDocument(item.completionCertificateUrl)) || ["available", "issued", "ready", "verified"].includes(state);
+        }).length;
+        document.querySelector("#totalCount").textContent = String(enrollments.length);
+        document.querySelector("#activeCount").textContent = String(activeCount);
+        document.querySelector("#completedCount").textContent = String(completedCount);
+        document.querySelector("#certificateCount").textContent = String(certificateCount);
+        if (!enrollments.length) {
+          document.querySelector("#emptyState").hidden = false;
+          return;
         }
-        grid.innerHTML = enrollments.length ? enrollments.map((item) => {
+        grid.innerHTML = enrollments.map((item) => {
           const registrationId = String(item.registrationId || "");
           const href = `/my-internships-detail?registrationId=${encodeURIComponent(registrationId)}`;
           const categoryId = String(item.categoryId || "instant");
@@ -68,8 +125,14 @@
           const categoryLabel = { instant: "Instant Internship", "short-term": "Short-Term Internship", "long-term": "Long-Term Internship", summer: "Summer Internship" }[categoryId] || "Internship";
           const enrollmentDocumentUrl = secureDocument(item.enrollmentDocumentUrl);
           const certificateUrl = secureDocument(item.completionCertificateUrl);
+          const paymentStatus = String(item.paymentStatus || "Status unavailable");
+          const paymentPending = Array.isArray(item.availableActions)
+            && item.availableActions.includes("retry-payment")
+            && item.paymentRequired === true
+            && item.paymentVerified !== true
+            && !["paid", "not required", "refunded"].includes(paymentStatus.toLowerCase());
           return `
-            <a href="${href}" class="internship-card block bg-white border border-[var(--line)] rounded-2xl p-6 hover:border-[var(--ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style="--category-accent:${accent}">
+            <article class="internship-card bg-white border border-[var(--line)] rounded-2xl p-5" style="--category-accent:${accent}">
               <p class="text-xs font-extrabold uppercase tracking-wide text-[var(--muted)]">${escapeHtml(item.categoryName || item.category || categoryLabel)}</p>
               <h2 class="text-xl font-black mt-2">${escapeHtml(item.domainName || item.track || item.domain || "Internship")}</h2>
               <p class="text-xs text-[var(--muted)] mt-2">Registration ID: ${escapeHtml(registrationId)}</p>
@@ -77,26 +140,29 @@
               <div class="mt-5 text-xs space-y-2">
                 <p><strong>Duration:</strong> ${escapeHtml(duration)}</p>
                 <p><strong>Dates:</strong> ${escapeHtml(dateLabel(item.startDate))} – ${escapeHtml(dateLabel(item.endDate))}</p>
-                <p><strong>Payment:</strong> ${escapeHtml(item.paymentStatus || "Status unavailable")}</p>
+                <p><strong>Payment:</strong> ${escapeHtml(paymentStatus)}</p>
                 <p><strong>Internship:</strong> ${escapeHtml(item.internshipStatus || item.projectStatus || "Status unavailable")}</p>
                 <p><strong>Certificate:</strong> ${escapeHtml(item.certificateStatus || "Status unavailable")}</p>
               </div>
-              <p class="mt-4 text-xs text-[var(--muted)]">Documents: ${enrollmentDocumentUrl ? "Enrollment confirmation available" : "No enrollment document"} · ${certificateUrl ? "Completion certificate available" : "No completion certificate"}</p>
-              <p class="mt-5 text-xs font-extrabold underline">View internship details →</p>
-            </a>`;
-        }).join("") : `
-          <section class="md:col-span-2 lg:col-span-3 rounded-2xl border border-[var(--line)] bg-white p-8">
-            <h2 class="text-xl font-black">No internships linked to this account yet</h2>
-            <p class="mt-2 text-sm text-[var(--muted)]">Explore the available programs to learn about project domains, durations and enrollment requirements.</p>
-            <a href="/" class="inline-flex mt-5 rounded-lg bg-[var(--green)] px-5 py-3 text-xs font-black">Explore internships</a>
-          </section>`;
+              <div class="mt-5 flex flex-wrap gap-2">
+                <a href="${href}" class="rounded-lg bg-[var(--ink)] px-4 py-2.5 text-xs font-extrabold text-white">View details</a>
+                ${paymentPending ? `<a href="${href}#payment" class="rounded-lg bg-[var(--green)] px-4 py-2.5 text-xs font-extrabold">Complete payment</a>` : ""}
+                ${enrollmentDocumentUrl ? `<a href="${escapeHtml(enrollmentDocumentUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-[var(--line)] px-4 py-2.5 text-xs font-bold">Enrollment document</a>` : ""}
+                ${certificateUrl ? `<a href="${escapeHtml(certificateUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-[var(--line)] px-4 py-2.5 text-xs font-bold">Certificate</a>` : ""}
+              </div>
+            </article>`;
+        }).join("");
       } catch (error) {
-        console.error("Could not load student internship records:", error);
-        notice.textContent = "Your internship records could not be loaded. Check your connection and try again.";
-        notice.classList.remove("hidden");
-        grid.replaceChildren();
+        if (error.status === 401) {
+          redirectToSignIn("/my-internships.html");
+          return;
+        }
+        document.querySelector("#welcome").textContent = "Your private internship records are unavailable right now.";
+        portalError.classList.remove("hidden");
       }
-    });
+    }
+    document.querySelector("#retryLoad").addEventListener("click", loadDashboard);
+    loadDashboard();
   </script>
 </body>
 </html>

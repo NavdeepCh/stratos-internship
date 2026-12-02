@@ -4,9 +4,9 @@ This repository contains source for the email-notification Worker in `worker.js`
 
 ## Registration and payment Workers
 
-Implement the endpoint, authentication, capability, exact-paise, ownership, idempotency, recovery and document response contracts in [`CATEGORY_CHECKOUT_HANDOFF.md`](CATEGORY_CHECKOUT_HANDOFF.md). Required category IDs are `instant`, `short-term`, `long-term` and `summer`; the Instant ₹1 / 100-paise configuration must remain isolated from new-category prices.
+Implement the student-session, endpoint, capability, exact-paise, ownership, idempotency, recovery, notification and document contracts in [`BACKEND_INTEGRATION_CONTRACT.md`](BACKEND_INTEGRATION_CONTRACT.md). Required category IDs are `instant`, `short-term`, `long-term` and `summer`; the Instant ₹1 / 100-paise configuration must remain isolated from new-category prices.
 
-Both category APIs must reject unapproved origins server-side and use explicit CORS for `https://internships.stratosglobal.tech`. They must not treat a frontend capability response or Razorpay callback as authoritative payment verification. Admin operations must require server-issued authorization; this site currently exposes only a read-only Firebase dashboard.
+The Pages Functions proxy API requests to fixed Worker origins and enforces same-origin write requests. The Workers must still validate sessions, ownership, role authorization, catalog state, idempotency, exact prices, and authoritative payment verification; the proxy is not an authorization layer. Do not rely on CORS alone to protect a Worker API.
 
 The public verification page expects `POST /verify-document` on the registration Worker. That endpoint must verify unique document IDs, revoked status, document type, category and download authorization. Keep enrollment confirmation PDFs separate from completion certificates.
 
@@ -29,4 +29,6 @@ The Worker returns provider acceptance, not proof of final inbox delivery. Deplo
 
 ## Student/admin data access
 
-`js/enrollment-service.js` uses owner-filtered Firestore queries. Current `firestore.rules` denies student reads from the shared `orders` collection, so those category records remain unavailable until the owner reviews and separately deploys suitable rules or a secure read API. `firestore.proposed.rules` is a proposal only. The admin page requires both a verified Firebase account and server-issued `admin: true` claim.
+Student and admin pages use same-origin Pages Functions under `/api/` and never read private Firestore collections directly. The proxy forwards only the `__Host-stratos_session` cookie and fixed route mappings to the registration Worker; student ownership and admin roles must be revalidated by the Worker on every request. `firestore.rules` remains the current repository copy with legacy email-verification conditions. `firestore.proposed.rules` is a review-only deny-all client ruleset; neither file is deployed by this repository.
+
+The phone-first UI contains no OTP or email-link screen. The registration Worker must not treat a submitted phone number as proof of identity. An unauthenticated category enrollment may receive a session limited to that newly created registration and must not expose older records with the same phone number. See the backend contract for session and recovery requirements.

@@ -1,4 +1,5 @@
-import { getInternshipCategory } from "./internship-catalog.js?v=dp1";
+import { getInternshipCategory, getInternshipPlan } from "./internship-catalog.js?v=dp1";
+import { startStatsCounters } from "./stats-counter.js?v=dp1";
 
 const categoryId = document.body.dataset.categoryId;
 const category = getInternshipCategory(categoryId);
@@ -132,38 +133,6 @@ function renderComparison() {
   </table></div>`;
 }
 
-function startCountAnimations() {
-  const counters = app.querySelectorAll("[data-count-target]");
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const animate = (element) => {
-    const target = Number(element.dataset.countTarget);
-    if (reduceMotion || !Number.isFinite(target)) {
-      element.textContent = String(target);
-      return;
-    }
-    const started = performance.now();
-    const tick = (now) => {
-      const progress = Math.min((now - started) / 650, 1);
-      element.textContent = String(Math.round(target * (1 - Math.pow(1 - progress, 3))));
-      if (progress < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  };
-  if (!("IntersectionObserver" in window)) {
-    counters.forEach(animate);
-    return;
-  }
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        animate(entry.target);
-        observer.unobserve(entry.target);
-      }
-    }
-  }, { threshold: 0.3 });
-  counters.forEach((element) => observer.observe(element));
-}
-
 if (!category || !app || !headings[categoryId]) {
   throw new Error(`Unknown internship category: ${categoryId || "(missing)"}`);
 }
@@ -177,7 +146,7 @@ const durationText = `${Math.min(...durationRange)}–${Math.max(...durationRang
 const activeDomains = category.domains.filter((item) =>
   item.enabled && item.availabilityStatus === "available" && !item.reviewRequired
 );
-const reviewDomains = category.domains.length - activeDomains.length;
+const activeBranchCount = new Set(activeDomains.map((domain) => domain.branch).filter(Boolean)).size;
 const heroIcon = categoryId === "short-term" ? "🌱" : categoryId === "long-term" ? "🧭" : "☀️";
 const categoryLinks = [
   { href: "/#pricing", label: "Instant Internship" },
@@ -214,7 +183,6 @@ app.innerHTML = `
   <main>
     <section class="hero">
       <div class="hero-content">
-        <p class="release-version-tag" data-release-version="DP 1">Deployment check · DP 1</p>
         <p class="eyebrow">${escapeHtml(category.name)} · VIRTUAL PROGRAM</p>
         <h1><span>${headings[categoryId][0]}</span><em>${headings[categoryId][1]}</em></h1>
         <p class="hero-description">${escapeHtml(category.description)} Explore domains and compare plans before choosing a project.</p>
@@ -234,7 +202,7 @@ app.innerHTML = `
         </div>
         <div class="overview-duration"><span>Program duration</span><strong>${durationText}</strong></div>
         <ul class="overview-features">
-          <li><span aria-hidden="true">▦</span><span><strong>${activeDomains.length} reviewed project briefs</strong><small>${reviewDomains} additional domains are still under review</small></span></li>
+          <li><span aria-hidden="true">▦</span><span><strong>${activeDomains.length} selectable project briefs</strong><small>Search or filter by academic branch</small></span></li>
           <li><span aria-hidden="true">◈</span><span><strong>3 internship plans</strong><small>One free option and two paid options</small></span></li>
           <li><span aria-hidden="true">⌘</span><span><strong>Virtual internship</strong><small>Project-based learning</small></span></li>
           <li><span aria-hidden="true">✓</span><span><strong>Completion certificate</strong><small>After successful project evaluation and approval</small></span></li>
@@ -244,9 +212,9 @@ app.innerHTML = `
     </section>
 
     <section class="stats-strip" aria-label="Program statistics">
-      <div><strong data-count-target="${category.domains.length}">0</strong><span>Catalogued domains</span></div>
-      <div><strong data-count-target="${activeDomains.length}">0</strong><span>Reviewed project briefs</span></div>
+      <div><strong data-count-target="${activeDomains.length}">0</strong><span>Available domains</span></div>
       <div><strong data-count-target="3">0</strong><span>Internship plans</span></div>
+      <div><strong data-count-target="${activeBranchCount}">0</strong><span>Academic areas</span></div>
       <div><strong>${durationText}</strong><span>Program duration</span></div>
     </section>
 
@@ -306,9 +274,9 @@ app.innerHTML = `
       <div class="section-heading"><p class="eyebrow">HOW IT WORKS</p><h2 id="workflow-title">A clear project journey</h2></div>
       <ol class="workflow-grid">
         <li><span>01</span><h3>Choose a domain</h3><p>Compare the available subjects and select one focus for your internship.</p></li>
-        <li><span>02</span><h3>Enroll in a plan</h3><p>Confirm your verified account, project choice, duration, and payment amount if applicable.</p></li>
+        <li><span>02</span><h3>Choose your plan</h3><p>Select a project, choose a duration, and review the amount before you enroll.</p></li>
         <li><span>03</span><h3>Receive project requirements</h3><p>Project scope and deliverables are provided after enrollment is confirmed.</p></li>
-        <li><span>04</span><h3>Submit your project</h3><p>Use the project submission form when the program team shares its configured link.</p></li>
+        <li><span>04</span><h3>Submit your project</h3><p>Follow the submission instructions in My Internships when your project reaches its submission stage.</p></li>
         <li><span>05</span><h3>Complete evaluation</h3><p>Certificates become available only after successful evaluation and approval.</p></li>
       </ol>
     </section>
@@ -316,9 +284,9 @@ app.innerHTML = `
     <section class="section submission-section" aria-labelledby="submission-title">
       <div class="submission-panel">
         <div><p class="eyebrow">PROJECT SUBMISSION</p><h2 id="submission-title">Your work is reviewed by the program team</h2>
-          <p>Project submission uses a category-specific Google Form shared by the program team. The form URL is not configured yet, so submissions are temporarily unavailable. Opening a form link never marks work as submitted; the team records submission and evaluation status separately.</p>
+          <p>My Internships will show the submission instructions for your project when it reaches the submission stage. Submission and evaluation are recorded separately; payment alone never marks work as complete.</p>
         </div>
-        <div><h3>What happens next</h3><ol><li>Receive your project brief and requirements at the start of the internship.</li><li>Submit the required work through the form link shared with you.</li><li>The program team records receipt, review, and any requested corrections.</li><li>Successful evaluation and approval determine certificate eligibility.</li></ol></div>
+        <div><h3>What happens next</h3><ol><li>Receive your project brief and requirements at the start of the internship.</li><li>Find the submission method and deadline in My Internships.</li><li>The program team records receipt, review, and any requested corrections.</li><li>Successful evaluation and approval determine certificate eligibility.</li></ol></div>
       </div>
     </section>
 
@@ -336,12 +304,12 @@ app.innerHTML = `
         <details><summary>What is included in the free plan?</summary><p>The Basic plan includes the listed project, guidelines, submission, evaluation, and completion tracking. A completion certificate is issued after successful evaluation and approval.</p></details>
         <details><summary>When is a completion certificate issued?</summary><p>Only after required project work is completed, evaluated, and approved. Registration or payment alone does not qualify.</p></details>
         <details><summary>What does the Premium enrollment PDF mean?</summary><p>It is an enrollment confirmation generated after successful payment verification. It is not a completion certificate and does not bypass completion or evaluation requirements.</p></details>
-        <details><summary>Can I enroll in this category now?</summary><p>Enrollment is available only when the secure backend confirms support for the chosen domain, plan, and required services.</p></details>
+        <details><summary>Can I enroll in this category now?</summary><p>Choose an available domain and package above. We confirm current enrollment and payment availability before creating your registration.</p></details>
         <details><summary>Are the listed project examples guaranteed assignments?</summary><p>No. Examples illustrate the type of work; the assigned project brief and requirements must be confirmed when enrollment is available.</p></details>
-        <details><summary>How do I submit my project?</summary><p>The program team shares the relevant Google Form URL. A form URL has not yet been configured for this category, so submissions are temporarily unavailable.</p></details>
+        <details><summary>How do I submit my project?</summary><p>Submission instructions and the available submission method appear in My Internships when your project reaches the submission stage. The program team records submission and evaluation separately.</p></details>
         <details><summary>Are deadlines or seat limits active?</summary><p>Deadlines and capacity are only shown when configured and enforced by the enrollment service. No seat counts or limited-time offers are fabricated.</p></details>
         <details><summary>Does this internship guarantee employment?</summary><p>No. The program provides project-based learning and does not promise employment or placement.</p></details>
-        ${categoryId === "summer" ? `<details><summary>When does the summer batch start?</summary><p>Summer enrollment dates have not been configured, so no batch date is being advertised.</p></details>` : ""}
+        ${categoryId === "summer" ? `<details><summary>When does the summer batch start?</summary><p>Program start dates are shared when a new summer batch is announced.</p></details>` : ""}
       </div>
     </section>
 
@@ -418,12 +386,6 @@ domainsSection.querySelector(".section-heading").innerHTML = `
 domainsSection.querySelector(".domains-grid").innerHTML = activeDomains.map(renderDomain).join("");
 domainsSection.querySelector("[data-selected-domain]").textContent = "Choose a domain";
 main.querySelector("[data-plan-domain]").textContent = "Choose a domain";
-main.querySelector(".stats-strip [data-count-target]")?.setAttribute("data-count-target", String(activeDomains.length));
-main.querySelector(".stats-strip [data-count-target]").textContent = String(activeDomains.length);
-main.querySelector(".stats-strip [data-count-target] + span").textContent = "Available project domains";
-main.querySelectorAll(".stats-strip [data-count-target]")[1]?.setAttribute("data-count-target", String(activeDomains.length));
-main.querySelectorAll(".stats-strip [data-count-target]")[1].textContent = String(activeDomains.length);
-main.querySelectorAll(".stats-strip [data-count-target] + span")[1].textContent = "Supported domains";
 app.querySelector(".mobile-apply-bar a").href = "#application";
 app.querySelector(".mobile-apply-bar a").textContent = "Apply Now";
 applicationSection.innerHTML = `
@@ -435,7 +397,7 @@ applicationSection.innerHTML = `
     <form id="enrollForm" class="category-enrollment-form">
       <div class="registration-fields">
         <label>Full name<input name="fullName" required maxlength="120" autocomplete="name"></label>
-        <label class="phone-field">Mobile number <span class="phone-prefix" id="mobilePrefix">+91</span><input name="phone" required pattern="[0-9]{10}" inputmode="numeric" maxlength="10" autocomplete="tel-national" aria-describedby="mobilePrefix"></label>
+        <label>Mobile number<input name="phone" type="tel" required inputmode="tel" maxlength="17" autocomplete="tel" placeholder="10 digits or +91 9876543210"></label>
         <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
         <label>College / institution<input name="college" required maxlength="180" autocomplete="organization"></label>
         <label>Academic branch<select name="academicBranch" required><option value="">Select branch</option>${filters.slice(1).map((filter) => `<option value="${escapeHtml(filter.id)}">${escapeHtml(filter.label)}</option>`).join("")}</select></label>
@@ -459,13 +421,7 @@ applicationSection.innerHTML = `
       </div>
       <label class="consent"><input type="checkbox" name="consent" required> I agree to the program terms and processing of my registration details. Read the <a href="/privacy-policy">Privacy Policy</a> and <a href="/terms-and-conditions">Terms</a>.</label>
       <button class="button button-primary enrollment-submit" type="submit" data-submit-button>Register for Free</button>
-      <p class="availability-message form-auth-note">You can complete this form before signing in. If secure account verification is needed, your entries will be kept for this browser session.</p>
-      <div class="mobile-verification-panel" data-mobile-verification hidden>
-        <p>Verify the same mobile number you entered above. This protects your account and registration.</p>
-        <label>6-digit verification code<input data-mobile-code inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
-        <div><button class="button button-secondary" type="button" data-confirm-mobile>Verify mobile</button><button class="text-button" type="button" data-resend-mobile>Send a new code</button></div>
-      </div>
-      <div id="phoneAuthRecaptcha" class="phone-auth-recaptcha" aria-hidden="true"></div>
+      <p class="availability-message form-auth-note">Your mobile number associates this registration. It does not grant access to existing student records.</p>
       <p id="enrollStatus" class="enrollment-status" role="status" aria-live="polite"></p>
       <div class="enrollment-recovery-actions" data-enrollment-actions hidden>
         <button class="button button-secondary" type="button" data-retry-payment>Retry payment</button>
@@ -669,35 +625,6 @@ const todayLocal = new Date(today.getTime() - today.getTimezoneOffset() * 60_000
 startDateInput.min = todayLocal;
 startDateInput.value = todayLocal;
 
-function saveFormDraft() {
-  const values = Object.fromEntries(new FormData(form));
-  try {
-    sessionStorage.setItem(`stratosCategoryFormDraft:${categoryId}`, JSON.stringify(values));
-  } catch {
-    status.textContent = "Your browser could not save this form for recovery. Keep this page open while continuing.";
-    status.dataset.kind = "error";
-  }
-}
-
-function restoreFormDraft() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(`stratosCategoryFormDraft:${categoryId}`) || "null");
-    if (!saved || typeof saved !== "object") return;
-    for (const [name, value] of Object.entries(saved)) {
-      const field = form.elements.namedItem(name);
-      if (field && typeof value === "string" && name !== "plan") field.value = value;
-      if (name === "consent" && value === "on") form.elements.namedItem("consent").checked = true;
-      if (name === "plan") selectedPlan = planById(value) || selectedPlan;
-    }
-    const restoredDomain = domainById(saved.domainId) || activeDomains.find((item) => item.name === saved.domain);
-    if (restoredDomain && activeDomains.some(({ id }) => id === restoredDomain.id)) selectedDomain = restoredDomain;
-    updateSelectionUI();
-  } catch {
-    status.textContent = "A saved draft could not be restored. Your current entries remain available.";
-    status.dataset.kind = "error";
-  }
-}
-
 function setStatus(message, kind = "info") {
   status.textContent = message;
   status.dataset.kind = kind;
@@ -732,19 +659,23 @@ function showRecoveryActions(registrationId) {
 
 function renderConfirmation(result, fields) {
   const registration = result.registration || result;
-  app.querySelector("[data-confirmation-name]").textContent = fields.fullName;
+  const confirmedCategory = getInternshipCategory(registration.categoryId) || category;
+  const confirmedDomain = confirmedCategory.domains.find((item) => item.id === registration.domainId)
+    || selectedDomain;
+  const confirmedPlan = getInternshipPlan(registration.categoryId, registration.planId) || selectedPlan;
+  app.querySelector("[data-confirmation-name]").textContent = fields.fullName || registration.fullName || "";
   app.querySelector("[data-confirmation-id]").textContent = registration.registrationId;
-  app.querySelector("[data-confirmation-category]").textContent = category.name;
-  app.querySelector("[data-confirmation-domain]").textContent = selectedDomain?.name || fields.domain;
-  app.querySelector("[data-confirmation-plan]").textContent = selectedPlan.name;
-  app.querySelector("[data-confirmation-duration]").textContent = formatDuration(selectedPlan.weeks);
-  app.querySelector("[data-confirmation-dates]").textContent = `${fields.startDate} – ${fields.endDate}`;
-  app.querySelector("[data-confirmation-payment]").textContent = selectedPlan.pricePaise === 0
+  app.querySelector("[data-confirmation-category]").textContent = confirmedCategory.name;
+  app.querySelector("[data-confirmation-domain]").textContent = confirmedDomain?.name || registration.domainName || fields.domain || "";
+  app.querySelector("[data-confirmation-plan]").textContent = confirmedPlan.name;
+  app.querySelector("[data-confirmation-duration]").textContent = formatDuration(confirmedPlan.weeks);
+  app.querySelector("[data-confirmation-dates]").textContent = `${fields.startDate || registration.startDate || ""} – ${fields.endDate || registration.endDate || ""}`;
+  app.querySelector("[data-confirmation-payment]").textContent = confirmedPlan.pricePaise === 0
     ? "Not required"
     : "Paid · verified by the payment service";
-  app.querySelector("[data-confirmation-next-steps]").textContent = selectedPlan.pricePaise === 0
+  app.querySelector("[data-confirmation-next-steps]").textContent = confirmedPlan.pricePaise === 0
     ? "Your registration is saved. View My Internships for project requirements and next steps."
-    : selectedPlan.instantPdfIncluded
+    : confirmedPlan.instantPdfIncluded
       ? "Payment is verified. Your enrollment confirmation PDF is separate from the completion certificate, which is earned after project evaluation."
       : "Payment is verified. View My Internships for project requirements and next steps.";
   form.hidden = true;
@@ -753,9 +684,8 @@ function renderConfirmation(result, fields) {
   pendingPaymentRegistrationId = "";
   try {
     sessionStorage.removeItem(pendingRegistrationKey);
-    sessionStorage.removeItem(`stratosCategoryFormDraft:${categoryId}`);
   } catch {
-    setStatus("Registration is confirmed. Clear this tab’s saved form data when you finish.", "error");
+    setStatus("Registration is confirmed. Close this tab when you finish.", "error");
   }
 }
 
@@ -772,7 +702,6 @@ function updateEndDate() {
 }
 
 startDateInput.addEventListener("change", updateEndDate);
-form.addEventListener("input", saveFormDraft);
 form.addEventListener("change", (event) => {
   if (event.target === formDomainInput) {
     selectedDomain = activeDomains.find((item) => item.name.toLowerCase() === formDomainInput.value.trim().toLowerCase()) || null;
@@ -799,7 +728,6 @@ form.addEventListener("change", (event) => {
       updateEndDate();
     }
   }
-  saveFormDraft();
 });
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -816,7 +744,6 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   if (!form.reportValidity() || button.disabled) return;
-  saveFormDraft();
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   recoveryActions.hidden = true;
@@ -832,11 +759,7 @@ form.addEventListener("submit", async (event) => {
     }, {
       statusNode: status,
       onProgress: (message) => setStatus(message),
-      onRegistrationCreated: (registration) => setPendingRegistration(registration.registrationId),
-      onMobileVerificationRequired: () => {
-        app.querySelector("[data-mobile-verification]").hidden = false;
-        app.querySelector("[data-mobile-code]").focus();
-      }
+      onRegistrationCreated: (registration) => setPendingRegistration(registration.registrationId)
     });
     renderConfirmation(result, fields);
   } catch (error) {
@@ -848,46 +771,6 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
-app.querySelector("[data-confirm-mobile]").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  setStatus("Verifying your mobile number…");
-  try {
-    const { confirmMobileSignIn } = await import("./firebase.js?v=dp1");
-    const user = await confirmMobileSignIn(app.querySelector("[data-mobile-code]").value);
-    if (user.phoneNumber !== `+91${String(form.elements.namedItem("phone").value).replace(/\D/g, "")}`) {
-      throw new Error("The verified mobile number does not match this registration.");
-    }
-    app.querySelector("[data-mobile-verification]").hidden = true;
-    app.querySelector("[data-mobile-code]").value = "";
-    if (pendingPaymentRegistrationId) {
-      showRecoveryActions();
-      setStatus("Mobile verified. Use the payment recovery options to continue your saved registration.", "success");
-      return;
-    }
-    setStatus("Mobile verified. Continuing your saved registration…", "success");
-    form.requestSubmit();
-  } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Mobile verification failed. Request a new code.", "error");
-  } finally {
-    button.disabled = false;
-  }
-});
-
-app.querySelector("[data-resend-mobile]").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    const { beginMobileSignIn } = await import("./firebase.js?v=dp1");
-    await beginMobileSignIn(form.elements.namedItem("phone").value);
-    setStatus("A new verification code was sent to your mobile.", "success");
-  } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Could not send a new verification code.", "error");
-  } finally {
-    button.disabled = false;
-  }
-});
-
 app.querySelector("[data-retry-payment]").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   if (!pendingPaymentRegistrationId || button.disabled) return;
@@ -895,9 +778,7 @@ app.querySelector("[data-retry-payment]").addEventListener("click", async (event
   setStatus(`Retrying payment for registration ${pendingPaymentRegistrationId}…`);
   try {
     const { recoverEnrollmentPayment } = await import("./category-checkout.js?v=dp1");
-    const result = await recoverEnrollmentPayment(pendingPaymentRegistrationId, status, form.elements.namedItem("phone").value, () => {
-      app.querySelector("[data-mobile-verification]").hidden = false;
-    });
+    const result = await recoverEnrollmentPayment(pendingPaymentRegistrationId, status);
     if (result?.confirmed) renderConfirmation(result, Object.fromEntries(new FormData(form)));
     else setStatus(result?.message || "Payment remains unverified. Check the status before trying again.", "error");
   } catch (error) {
@@ -915,9 +796,7 @@ app.querySelector("[data-check-payment]").addEventListener("click", async (event
   setStatus(`Checking payment status for ${pendingPaymentRegistrationId}…`);
   try {
     const { checkEnrollmentPayment } = await import("./category-checkout.js?v=dp1");
-    const result = await checkEnrollmentPayment(pendingPaymentRegistrationId, form.elements.namedItem("phone").value, () => {
-      app.querySelector("[data-mobile-verification]").hidden = false;
-    });
+    const result = await checkEnrollmentPayment(pendingPaymentRegistrationId);
     if (result.confirmed) {
       renderConfirmation(result, Object.fromEntries(new FormData(form)));
     } else {
@@ -933,9 +812,8 @@ app.querySelector("[data-check-payment]").addEventListener("click", async (event
 });
 
 filterDomains();
-startCountAnimations();
+startStatsCounters(app);
 restoreSelection();
-restoreFormDraft();
 updateEndDate();
 updateSelectionUI();
 if (pendingPaymentRegistrationId) showRecoveryActions();

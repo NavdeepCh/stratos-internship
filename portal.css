@@ -277,6 +277,23 @@ h1, h2, h3 {
   text-transform: uppercase;
 }
 
+.admin-table th button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.admin-table th button:focus-visible {
+  outline: 2px solid var(--portal-ink);
+  outline-offset: 3px;
+}
+
 .admin-table td button {
   padding: .4rem .55rem;
   border: 1px solid var(--portal-line);

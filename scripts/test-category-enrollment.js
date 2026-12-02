@@ -59,7 +59,10 @@ assert.deepEqual(payload, {
 
 assert.throws(() => createApplicationPayload({
   category, domain, plan, requestId, fields: { ...fields, phone: "123" }
-}), /10-digit mobile number/);
+}), /valid Indian mobile number/);
+assert.equal(createApplicationPayload({
+  category, domain, plan, requestId, fields: { ...fields, phone: "98765 43210" }
+}).phone, "+919876543210");
 assert.throws(() => createApplicationPayload({
   category, domain, plan, requestId, fields: { ...fields, consent: "off" }
 }), /agree to the registration terms/);
@@ -83,18 +86,26 @@ globalThis.localStorage = {
   removeItem(key) { storage.delete(key); }
 };
 globalThis.crypto ??= (await import("node:crypto")).webcrypto;
-const request = getOrCreateRequestId("student-1", payload);
+const request = getOrCreateRequestId("public-enrollment", payload);
 assert.match(request.requestId, /^[0-9a-f-]{36}$/i);
-assert.deepEqual(getOrCreateRequestId("student-1", payload), request);
-savePendingRegistration("student-1", request.key, {
+assert.deepEqual(getOrCreateRequestId("public-enrollment", payload), request);
+savePendingRegistration("public-enrollment", request.key, {
   registrationId: "SGE-TEST-1",
   categoryId: category.id,
   domainId: domain.id,
-  planId: plan.id
+  planId: plan.id,
+  checkoutToken: "fixture-checkout-token",
+  fullName: fields.fullName,
+  phone: payload.phone
 });
-assert.ok(storage.has(`stratos-pending-category:student-1:SGE-TEST-1`));
-clearPendingRegistration("student-1", request.key, "SGE-TEST-1");
+const storedPending = storage.get("stratos-pending-category:public-enrollment:SGE-TEST-1");
+assert.ok(storedPending);
+assert.deepEqual(Object.keys(JSON.parse(storedPending)).sort(), [
+  "categoryId", "domainId", "planId", "registrationId", "requestKey", "userId"
+]);
+assert.doesNotMatch(storedPending, /fixture-checkout-token|Test Student|\+919876543210/);
+clearPendingRegistration("public-enrollment", request.key, "SGE-TEST-1");
 assert.equal(storage.has(request.key), false);
-assert.equal(storage.has(`stratos-pending-category:student-1:SGE-TEST-1`), false);
+assert.equal(storage.has("stratos-pending-category:public-enrollment:SGE-TEST-1"), false);
 
 console.log("Category enrollment validation, idempotency key and recovery-storage checks passed.");

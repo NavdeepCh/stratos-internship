@@ -1,7 +1,9 @@
-# Frontend integration handoff
+# Frontend/backend handoff
 
-Private student records require a verified Firebase-authenticated user and server-side owner authorization. There is no phone-only lookup endpoint; do not add one or use unverified phone numbers to recover private records.
+[`BACKEND_INTEGRATION_CONTRACT.md`](BACKEND_INTEGRATION_CONTRACT.md) is the authoritative contract for the Pages frontend, same-origin API proxy, student sessions, registration, payment, admin data, project submissions, documents, and notifications.
 
-The category pages call the existing registration and payment Workers directly. Their category enrollment remains fail-closed until the Workers implement the schema-v2 contract, exact plan prices, ownership checks, request idempotency, recovery and authoritative captured-payment verification described in [`CATEGORY_CHECKOUT_HANDOFF.md`](CATEGORY_CHECKOUT_HANDOFF.md).
+The student UI is mobile-number-first and contains no OTP, password, email-link, or mandatory Google sign-in. A submitted phone number is only an identifier; the Workers must independently authorize student sessions and record ownership. Until the owner implements those backend contracts, the frontend fails closed and never exposes private records or fabricates successful operations.
 
-Keep the homepage Instant Internship integration and its existing payment configuration separate from the new category plans. The frontend does not deploy Workers, alter Firestore rules/data or send real customer emails. Do not display a registration, payment, submission, evaluation or certificate status unless it comes from an authoritative backend record.
+The category registration form remains available before sign-in. The server may scope a newly created registration session to that registration only; it must not expose older records with the same phone number. Category pricing and checkout remain separate from the existing Instant Internship ₹1 / 100-paise payment flow.
+
+No Worker, production Firestore rule/data, real payment, or customer email was changed or tested. `firestore.proposed.rules` is a review-only deny-all client ruleset.

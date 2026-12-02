@@ -1,23 +1,17 @@
-import { auth, db } from "./firebase.js";
-import { signOutStudent } from "./auth.js";
-import { getInternshipCategory, getInternshipPlan } from "./internship-catalog.js";
-import {
-  collection,
-  getDocs,
-  limit,
-  query,
-  startAfter
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { redirectToSignIn, requireAdmin, signOutStudent } from "./auth.js";
+import { apiRequest } from "./student-api.js";
 
 const PAGE_SIZE = 200;
-const MAX_RECORDS_PER_COLLECTION = 10_000;
+const MAX_RECORDS = 10_000;
 const DISPLAY_PAGE_SIZE = 25;
 const $ = (id) => document.getElementById(id);
 let rows = [];
 let currentPage = 0;
-let authorizedUser = null;
+let adminAuthorized = false;
 let loading = false;
+let authoritativeMetrics = null;
+let sortKey = "registrationId";
+let sortDirection = 1;
 
 function categoryIdFor(record) {
   const raw = String(record.categoryId || record.category || record.trackCategory || "").toLowerCase();
@@ -62,44 +56,6 @@ function escapeCsv(value) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-function amountInPaise(record) {
-  for (const value of [record.paymentAmount, record.amountPaidPaise, record.paymentAmountPaise]) {
-    const amount = typeof value === "string" ? Number(value) : value;
-    if (Number.isSafeInteger(amount) && amount >= 0) return amount;
-  }
-  return null;
-}
-
-function expectedAmountInPaise(record) {
-  const expected = typeof record.expectedAmountPaise === "string"
-    ? Number(record.expectedAmountPaise)
-    : record.expectedAmountPaise;
-  if (Number.isSafeInteger(expected) && expected >= 0) return expected;
-  const categoryId = categoryIdFor(record);
-  if (categoryId === "instant") {
-    return getInternshipCategory("instant")?.payment.currentLiveAmountPaise ?? null;
-  }
-  const plan = getInternshipPlan(categoryId, String(record.planId || ""));
-  return plan?.pricePaise ?? null;
-}
-
-function isVerifiedPaid(record) {
-  return displayPayment(record).toLowerCase() === "paid"
-    && (record.paymentVerified === true || record.paymentVerified === "true")
-    && amountInPaise(record) !== null
-    && amountInPaise(record) === expectedAmountInPaise(record);
-}
-
-function isFree(record) {
-  return record.paymentRequired === false
-    || displayPayment(record).toLowerCase() === "not required"
-    || expectedAmountInPaise(record) === 0;
-}
-
-function isPending(record) {
-  return ["pending", "created", "awaiting payment", "payment pending"].includes(displayPayment(record).toLowerCase());
-}
-
 function money(paise) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -109,64 +65,50 @@ function money(paise) {
 }
 
 function normalizeRecord(id, data, source) {
+  const registrationId = String(data?.registrationId || id);
+  if (!data || typeof data !== "object" || !/^SGE-\d{2}-INT-\d{6}$/.test(registrationId)) {
+    throw new Error("The authorized admin service returned an invalid registration.");
+  }
   return {
     ...data,
     id,
-    registrationId: String(data.registrationId || id),
+    registrationId,
     categoryId: categoryIdFor(data),
     source
   };
 }
 
-async function loadCollection(path, label) {
-  const records = [];
-  let cursor = null;
-  let capped = false;
-  const reference = collection(db, ...path);
-  while (records.length < MAX_RECORDS_PER_COLLECTION) {
-    const requestedLimit = Math.min(PAGE_SIZE, MAX_RECORDS_PER_COLLECTION - records.length);
-    const constraints = [limit(requestedLimit)];
-    if (cursor) constraints.unshift(startAfter(cursor));
-    const snapshot = await getDocs(query(reference, ...constraints));
-    records.push(...snapshot.docs.map((item) => normalizeRecord(item.id, item.data(), label)));
-    if (snapshot.size < requestedLimit) break;
-    cursor = snapshot.docs.at(-1);
-    if (!cursor) break;
-  }
-  if (records.length === MAX_RECORDS_PER_COLLECTION) capped = true;
-  return { records, capped };
-}
-
 async function loadRegistrations() {
-  const results = await Promise.allSettled([
-    loadCollection(["artifacts", "stratos-global-edu", "public", "data", "orders"], "orders"),
-    loadCollection(["enrollments"], "legacy enrollments")
-  ]);
-  const available = results
-    .map((result, index) => ({ result, label: index === 0 ? "category orders" : "legacy enrollments" }))
-    .filter(({ result }) => result.status === "fulfilled");
-  if (!available.length) {
-    throw new Error("No registration collection could be read. Verify the admin claim and deployed Firestore rules.");
-  }
-
-  const merged = new Map();
-  for (const { result } of available) {
-    for (const record of result.value.records) {
-      const current = merged.get(record.registrationId);
-      merged.set(record.registrationId, current
-        ? { ...current, ...record, sources: [...new Set([...(current.sources || [current.source]), record.source])] }
-        : { ...record, sources: [record.source] });
+  const records = [];
+  const cursors = new Set();
+  let cursor = "";
+  let nextCursor = "";
+  do {
+    const remaining = MAX_RECORDS - records.length;
+    if (remaining <= 0) break;
+    const requestedLimit = Math.min(PAGE_SIZE, remaining);
+    const query = new URLSearchParams({ limit: String(requestedLimit) });
+    if (cursor) query.set("cursor", cursor);
+    const result = await apiRequest(`admin/registrations?${query.toString()}`);
+    if (result?.authorized !== true || !Array.isArray(result.registrations)
+      || (result.nextCursor !== null && result.nextCursor !== undefined && typeof result.nextCursor !== "string")) {
+      throw new Error("The authorized admin service returned an invalid registrations response.");
     }
-  }
-  const unavailable = results
-    .map((result, index) => result.status === "rejected" ? (index === 0 ? "category orders" : "legacy enrollments") : null)
-    .filter(Boolean);
-  const capped = available.some(({ result }) => result.value.capped);
+    records.push(...result.registrations.map((record) => normalizeRecord(
+      String(record.registrationId || ""),
+      record,
+      "admin API"
+    )));
+    nextCursor = result.nextCursor || "";
+    if (nextCursor && (nextCursor === cursor || cursors.has(nextCursor))) {
+      throw new Error("The authorized admin service returned a repeated pagination cursor.");
+    }
+    if (nextCursor) cursors.add(nextCursor);
+    cursor = nextCursor;
+  } while (cursor && records.length < MAX_RECORDS);
   return {
-    rows: [...merged.values()],
-    unavailable,
-    capped,
-    loadedSources: available.map(({ label }) => label)
+    rows: records,
+    capped: Boolean(cursor)
   };
 }
 
@@ -190,6 +132,17 @@ function filteredRows() {
       && (!project || displayProject(record).toLowerCase() === project)
       && (!certificate || displayCertificate(record).toLowerCase() === certificate)
       && (!term || searchable.includes(term));
+  }).sort((left, right) => {
+    const sortValue = (record) => ({
+      registrationId: record.registrationId,
+      student: record.fullName || record.name || record.email || "",
+      domain: `${categoryLabel(record.categoryId)} ${displayDomain(record)}`,
+      plan: displayPlan(record),
+      payment: displayPayment(record),
+      project: displayProject(record),
+      certificate: displayCertificate(record)
+    })[sortKey] || "";
+    return String(sortValue(left)).localeCompare(String(sortValue(right)), "en", { sensitivity: "base", numeric: true }) * sortDirection;
   });
 }
 
@@ -215,61 +168,64 @@ function renderBreakdown(targetId, values) {
   target.append(list);
 }
 
-function increment(map, key) {
-  map.set(key || "Not recorded", (map.get(key || "Not recorded") || 0) + 1);
+function validateMetricsResponse(result) {
+  const metrics = result?.metrics;
+  const counts = [
+    "registrations", "uniqueStudents", "freeEnrollments", "paidEnrollments",
+    "pendingPayments", "failedPayments", "refundedPayments", "verifiedRevenuePaise"
+  ];
+  const breakdowns = [
+    "categories", "domains", "packages", "studentCategoryCombinations",
+    "projectStatuses", "certificateStatuses", "notificationStatuses"
+  ];
+  if (result?.authorized !== true || !metrics
+    || counts.some((key) => !Number.isSafeInteger(metrics[key]) || metrics[key] < 0)
+    || !metrics.breakdowns
+    || breakdowns.some((key) => !metrics.breakdowns[key]
+      || typeof metrics.breakdowns[key] !== "object"
+      || Array.isArray(metrics.breakdowns[key])
+      || Object.values(metrics.breakdowns[key]).some((value) => !Number.isSafeInteger(value) || value < 0))) {
+    throw new Error("The authorized admin service returned invalid aggregate metrics.");
+  }
+  return metrics;
 }
 
-function renderMetrics(records) {
-  const students = new Set(records.map((record) => record.userId || record.studentUid).filter(Boolean));
-  const free = records.filter(isFree).length;
-  const paid = records.filter(isVerifiedPaid).length;
-  const pending = records.filter(isPending).length;
-  const revenue = records.reduce((sum, record) => {
-    if (!isVerifiedPaid(record)) return sum;
-    const amount = amountInPaise(record);
-    return Number.isSafeInteger(amount) ? sum + amount : sum;
-  }, 0);
+function renderMetrics() {
+  const metrics = authoritativeMetrics;
+  const fields = {
+    metricRegistrations: metrics?.registrations,
+    metricStudents: metrics?.uniqueStudents,
+    metricFree: metrics?.freeEnrollments,
+    metricPaid: metrics?.paidEnrollments,
+    metricPending: metrics?.pendingPayments,
+    metricFailed: metrics?.failedPayments,
+    metricRefunded: metrics?.refundedPayments
+  };
+  for (const [id, value] of Object.entries(fields)) {
+    $(id).textContent = Number.isSafeInteger(value) ? String(value) : "—";
+  }
+  $("metricRevenue").textContent = Number.isSafeInteger(metrics?.verifiedRevenuePaise)
+    ? money(metrics.verifiedRevenuePaise)
+    : "—";
 
-  $("metricRegistrations").textContent = String(records.length);
-  $("metricStudents").textContent = String(students.size);
-  $("metricFree").textContent = String(free);
-  $("metricPaid").textContent = String(paid);
-  $("metricPending").textContent = String(pending);
-  $("metricRevenue").textContent = money(revenue);
-
-  const categoryCounts = new Map();
-  const domainCounts = new Map();
-  const planCounts = new Map();
-  const projectCounts = new Map();
-  const certificateCounts = new Map();
-  const categoriesByStudent = new Map();
-  for (const record of records) {
-    increment(categoryCounts, categoryLabel(record.categoryId));
-    increment(domainCounts, displayDomain(record));
-    increment(planCounts, displayPlan(record));
-    increment(projectCounts, displayProject(record));
-    increment(certificateCounts, displayCertificate(record));
-    const studentId = record.userId || record.studentUid;
-    if (studentId) {
-      if (!categoriesByStudent.has(studentId)) categoriesByStudent.set(studentId, new Set());
-      categoriesByStudent.get(studentId).add(record.categoryId);
+  const breakdown = metrics?.breakdowns;
+  if (!breakdown) {
+    for (const id of ["categoryBreakdown", "domainBreakdown", "planBreakdown", "combinationBreakdown", "projectBreakdown", "certificateBreakdown", "notificationBreakdown"]) {
+      $(id).textContent = "Authoritative aggregate metrics are unavailable.";
     }
+    return;
   }
-  const combinations = new Map();
-  for (const categories of categoriesByStudent.values()) {
-    const label = ["instant", "short-term", "long-term", "summer"]
-      .filter((id) => categories.has(id))
-      .map(categoryLabel)
-      .join(" + ") || "Unspecified";
-    increment(combinations, label);
+  for (const [target, key] of [
+    ["categoryBreakdown", "categories"],
+    ["domainBreakdown", "domains"],
+    ["planBreakdown", "packages"],
+    ["combinationBreakdown", "studentCategoryCombinations"],
+    ["projectBreakdown", "projectStatuses"],
+    ["certificateBreakdown", "certificateStatuses"],
+    ["notificationBreakdown", "notificationStatuses"]
+  ]) {
+    renderBreakdown(target, new Map(Object.entries(breakdown[key])));
   }
-
-  renderBreakdown("categoryBreakdown", categoryCounts);
-  renderBreakdown("domainBreakdown", domainCounts);
-  renderBreakdown("planBreakdown", planCounts);
-  renderBreakdown("combinationBreakdown", combinations);
-  renderBreakdown("projectBreakdown", projectCounts);
-  renderBreakdown("certificateBreakdown", certificateCounts);
 }
 
 function safeDetailValue(value) {
@@ -342,7 +298,7 @@ function renderTable(records) {
 
 function render() {
   const records = filteredRows();
-  renderMetrics(records);
+  renderMetrics();
   renderTable(records);
 }
 
@@ -384,27 +340,46 @@ function exportCsv() {
 }
 
 async function refreshRecords() {
-  if (!authorizedUser || loading) return;
+  if (!adminAuthorized || loading) return;
   loading = true;
   $("refreshRecords").disabled = true;
   $("adminStatus").dataset.kind = "";
-  $("adminStatus").textContent = "Loading registration records allowed by Firestore security rules…";
+  $("adminStatus").textContent = "Loading registrations through the authorized admin service…";
   try {
-    const result = await loadRegistrations();
+    const [recordsResult, metricsResult] = await Promise.allSettled([
+      loadRegistrations(),
+      apiRequest("admin/metrics")
+    ]);
+    if ([recordsResult, metricsResult].some((result) => result.status === "rejected" && result.reason?.status === 401)) {
+      redirectToSignIn("/admin.html");
+      return;
+    }
+    if (recordsResult.status === "rejected") throw recordsResult.reason;
+    const result = recordsResult.value;
+    let metricsError = "";
+    authoritativeMetrics = null;
+    if (metricsResult.status === "fulfilled") {
+      try {
+        authoritativeMetrics = validateMetricsResponse(metricsResult.value);
+      } catch {
+        metricsError = "The admin service returned invalid aggregate metrics.";
+      }
+    } else {
+      metricsError = "The aggregate metrics service is unavailable.";
+    }
     rows = result.rows;
     currentPage = 0;
     const warnings = [];
-    if (result.unavailable.length) {
-      warnings.push(`Unavailable source(s): ${result.unavailable.join(", ")}.`);
-    }
-    if (result.capped) warnings.push(`At least one source reached the ${MAX_RECORDS_PER_COLLECTION.toLocaleString()} record safety limit; metrics may be partial.`);
+    if (result.capped) warnings.push(`The ${MAX_RECORDS.toLocaleString()} record safety limit was reached; the record table may be partial.`);
+    if (!authoritativeMetrics) warnings.push(metricsError || "Authoritative aggregate metrics are unavailable.");
     $("adminStatus").dataset.kind = warnings.length ? "error" : "success";
     $("adminStatus").textContent = warnings.length
-      ? `Loaded ${result.loadedSources.join(" and ")}. ${warnings.join(" ")}`
-      : `Loaded ${rows.length} deduplicated registrations from ${result.loadedSources.join(" and ")}. All metrics reflect loaded records and current filters.`;
+      ? `Loaded ${rows.length.toLocaleString()} authorized registrations. ${warnings.join(" ")}`
+      : `Loaded ${rows.length.toLocaleString()} authorized registrations and current server aggregates.`;
     render();
   } catch (error) {
     rows = [];
+    authoritativeMetrics = null;
     render();
     $("adminStatus").dataset.kind = "error";
     $("adminStatus").textContent = error instanceof Error ? error.message : "Authorized registration records could not be loaded.";
@@ -420,6 +395,15 @@ for (const id of ["search", "categoryFilter", "paymentFilter", "projectFilter", 
     render();
   });
 }
+document.querySelectorAll("[data-sort]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const nextKey = button.dataset.sort;
+    sortDirection = sortKey === nextKey ? sortDirection * -1 : 1;
+    sortKey = nextKey;
+    currentPage = 0;
+    render();
+  });
+});
 $("refreshRecords").addEventListener("click", refreshRecords);
 $("exportCsv").addEventListener("click", exportCsv);
 $("previousPage").addEventListener("click", () => {
@@ -430,29 +414,31 @@ $("nextPage").addEventListener("click", () => {
   currentPage += 1;
   renderTable(filteredRows());
 });
-$("signOut").addEventListener("click", signOutStudent);
-
-onAuthStateChanged(auth, async (user) => {
-  rows = [];
-  authorizedUser = null;
-  render();
-  if (!user || user.isAnonymous) {
-    window.location.replace(`/sign-in?next=${encodeURIComponent("/admin")}`);
-    return;
-  }
+$("signOut").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
   try {
-    const result = await user.getIdTokenResult(true);
-    if (!user.emailVerified || result.claims.admin !== true) {
-      $("adminStatus").dataset.kind = "error";
-      $("adminStatus").textContent = "Access denied. This account does not have a verified, server-issued administrator claim.";
-      return;
-    }
-    authorizedUser = user;
-    await refreshRecords();
-  } catch (error) {
+    await signOutStudent();
+  } catch {
     $("adminStatus").dataset.kind = "error";
-    $("adminStatus").textContent = error instanceof Error
-      ? `Administrator authorization could not be verified: ${error.message}`
-      : "Administrator authorization could not be verified.";
+    $("adminStatus").textContent = "Sign out could not be confirmed. Please retry.";
+    button.disabled = false;
   }
 });
+
+async function initializeAdmin() {
+  rows = [];
+  adminAuthorized = false;
+  render();
+  try {
+    const adminSession = await requireAdmin();
+    if (!adminSession) return;
+    adminAuthorized = true;
+    await refreshRecords();
+  } catch {
+    $("adminStatus").dataset.kind = "error";
+    $("adminStatus").textContent = "Administrator access or registration data is unavailable. Retry when the secure service is available.";
+  }
+}
+
+initializeAdmin();
