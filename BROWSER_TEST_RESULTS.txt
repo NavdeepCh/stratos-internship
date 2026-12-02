@@ -1,37 +1,26 @@
-Traceback (most recent call last):
-  File "/tmp/browsercheck.py", line 6, in <module>
-    page=b.new_page(viewport={'width':1280,'height':900});page.route('https://**/*',lambda r:r.abort());errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto('http://localhost:8765/'+cat+'-internships/');page.locator('#domainSearch').wait_for();page.screenshot(path='screenshots/'+cat+'.png');page.locator('#branchFilter').select_option('Civil');assert page.locator('.domain-card:visible').count()>0;page.locator('#domainSearch').fill('zzzzzz');assert page.locator('.domain-card:visible').count()==0;page.locator('#clearFilters').click();page.locator('.domain-card details summary').first.click();page.locator('[data-select-domain]').first.click();page.locator('[data-select-plan]').first.click();assert page.locator('#formPlan').input_value()=='Basic';assert page.locator('#formDomain').input_value();print(cat,'filters and selection passed', 'errors:',errors);page.close()
-                                                                                                                                                                      ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
-    self._sync(
-    ~~~~~~~~~~^
-        self._impl_obj.goto(
-        ^^^^^^^^^^^^^^^^^^^^
-            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-        )
-        ^
-    )
-    ^
-  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
-    return task.result()
-           ~~~~~~~~~~~^^
-  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
-    return await self._main_frame.goto(**locals_to_params(locals()))
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
-    await self._channel.send(
-        "goto", self._navigation_timeout, locals_to_params(locals())
-    )
-  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
-    return await self._connection.wrap_api_call(
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    ...<3 lines>...
-    )
-    ^
-  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
-    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
-playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://localhost:8765/short-term-internships/
-Call log:
-  - navigating to "http://localhost:8765/short-term-internships/", waiting until "load"
+Browser verification summary
+============================
 
+Environment
+-----------
+- Built the Pages output and served an isolated copy with Wrangler Pages Dev and the root Pages middleware.
+- No .env or .dev.vars files were copied or loaded.
+- Chromium Headless at 1440x1000 (desktop) and 390x844 (mobile).
+- 17 routes checked at both viewport sizes; 34 viewport/route captures saved under release-artifacts/browser-screenshots/.
+
+Results
+-------
+- Homepage, all three category storefronts, sign-in, student dashboard, invalid detail route, admin, certificate verification, legal/support routes and custom 404 resolved as expected.
+- All requested content routes returned HTTP 200; the deliberate missing-route check returned HTTP 404.
+- Unauthenticated requests to My Internships and detail redirected to sign-in; Admin redirected to sign-in with its return path.
+- No horizontal overflow or broken local images on the checked pages.
+- Category browser interactions passed: domain search, AI/Data Science branch filter, domain and Basic plan selection, saved selection, required-form validation, and 2-week end-date calculation.
+- Preview responses carried X-Robots-Tag: noindex, nofollow. Public marketing pages retained indexable robots metadata; account pages were noindex.
+- 34 desktop/mobile screenshots were captured.
+
+Limitations
+-----------
+- The homepage's existing anonymous Firebase Auth request received HTTP 403 from the local preview origin. The request was rejected; no Firestore write or successful Firebase sign-in occurred. This is not a production-domain authentication verification.
+- No real account credentials were used. Live registration, Razorpay checkout/cancellation, payment recovery, Worker calls, Firestore reads/writes, certificate downloads, and email delivery were not exercised.
+- A 404 console message occurred only for the intentional missing-route check. No local asset failures or page runtime exceptions were recorded.
+- These checks establish local Pages rendering and interaction behavior only, not production backend readiness.

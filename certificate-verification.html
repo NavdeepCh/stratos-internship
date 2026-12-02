@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <meta name="theme-color" content="#202723">
+  <title>Certificate and Enrollment Document Verification | Stratos</title>
+  <meta name="description" content="Check the status of a Stratos enrollment confirmation document or evaluated internship completion certificate.">
+  <link rel="canonical" href="https://internships.stratosglobal.tech/certificate-verification">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/category-pages.css">
+</head>
+<body class="category-page legal-page">
+  <main class="category-shell">
+    <header class="category-header">
+      <a class="brand" href="/" aria-label="Stratos Global Education home"><img src="/stratos-logo.svg" alt="" width="42" height="42"><span>STRATOS GLOBAL EDUCATION</span></a>
+      <a class="button button-outline" href="/">Back to programs</a>
+    </header>
+    <article class="category-content legal-content">
+      <p class="eyebrow">Document verification</p>
+      <h1>Verify a Stratos document</h1>
+      <p>Enter the unique document ID shown on a Stratos enrollment confirmation PDF or completion certificate. A completion certificate is valid only after the underlying project has been evaluated and approved.</p>
+      <aside class="availability-message" role="note">Verification depends on the secure document service. If it is unavailable, this page will say so rather than infer a document's status.</aside>
+      <form id="documentLookup" class="enroll-form" novalidate>
+        <label for="documentId">Document ID
+          <input id="documentId" name="documentId" required minlength="3" maxlength="120" pattern="[A-Za-z0-9._-]{3,120}" autocomplete="off" spellcheck="false" aria-describedby="documentIdHelp">
+        </label>
+        <small id="documentIdHelp">Use letters, numbers, periods, underscores or hyphens as printed on the document.</small>
+        <button id="verifyButton" class="button button-primary" type="submit">Verify document</button>
+        <p id="verificationStatus" role="status" aria-live="polite"></p>
+      </form>
+      <section id="verificationResult" class="document-result" aria-live="polite" hidden>
+        <h2 id="resultHeading"></h2>
+        <dl>
+          <div><dt>Document ID</dt><dd id="resultId"></dd></div>
+          <div><dt>Document type</dt><dd id="resultType"></dd></div>
+          <div><dt>Program category</dt><dd id="resultCategory"></dd></div>
+          <div><dt>Issued</dt><dd id="resultIssued"></dd></div>
+        </dl>
+        <a id="documentDownload" class="button button-primary" hidden>Download document</a>
+      </section>
+      <p class="legal-review">Enrollment confirmation PDFs confirm enrollment only. They are separate from completion certificates and do not establish project completion.</p>
+    </article>
+  </main>
+  <script>
+    (() => {
+      const endpoint = "https://stratos-register.stratos-global.workers.dev/verify-document";
+      const allowedDownloadOrigins = new Set([
+        "https://stratos-register.stratos-global.workers.dev",
+        "https://firebasestorage.googleapis.com",
+        "https://storage.googleapis.com"
+      ]);
+      const form = document.getElementById("documentLookup");
+      const input = document.getElementById("documentId");
+      const button = document.getElementById("verifyButton");
+      const status = document.getElementById("verificationStatus");
+      const result = document.getElementById("verificationResult");
+      const download = document.getElementById("documentDownload");
+      const categories = {
+        instant: "Instant Internship",
+        "short-term": "Short-Term Internship",
+        "long-term": "Long-Term Internship",
+        summer: "Summer Internship"
+      };
+      const documentTypes = {
+        "enrollment-confirmation": "Enrollment confirmation (not a completion certificate)",
+        "completion-certificate": "Internship completion certificate"
+      };
+
+      function showStatus(message) {
+        status.textContent = message;
+        result.hidden = true;
+      }
+
+      function displayDocument(documentRecord) {
+        if (!documentRecord || documentRecord.id !== input.value.trim()
+          || !["valid", "revoked", "invalid"].includes(documentRecord.status)
+          || !documentTypes[documentRecord.type]
+          || !categories[documentRecord.category]) {
+          throw new Error("The verification service returned incomplete document information.");
+        }
+
+        const valid = documentRecord.status === "valid";
+        document.getElementById("resultHeading").textContent =
+          documentRecord.status === "revoked" ? "Document revoked" : valid ? "Document verified" : "Document invalid";
+        document.getElementById("resultId").textContent = documentRecord.id;
+        document.getElementById("resultType").textContent = documentTypes[documentRecord.type];
+        document.getElementById("resultCategory").textContent = categories[documentRecord.category];
+        const issueDate = documentRecord.issuedAt ? new Date(documentRecord.issuedAt) : null;
+        document.getElementById("resultIssued").textContent =
+          issueDate && !Number.isNaN(issueDate.getTime()) ? issueDate.toLocaleDateString() : "Not provided";
+
+        download.hidden = true;
+        download.removeAttribute("href");
+        if (valid && documentRecord.downloadUrl) {
+          const fileUrl = new URL(documentRecord.downloadUrl);
+          if (fileUrl.protocol !== "https:" || !allowedDownloadOrigins.has(fileUrl.origin)) {
+            throw new Error("The verification service returned an unsupported download location.");
+          }
+          download.href = fileUrl.href;
+          download.target = "_blank";
+          download.rel = "noopener noreferrer";
+          download.hidden = false;
+        }
+        status.textContent = "";
+        result.hidden = false;
+      }
+
+      async function verifyDocument() {
+        const documentId = input.value.trim();
+        if (!/^[A-Za-z0-9._-]{3,120}$/.test(documentId)) {
+          input.setCustomValidity("Enter a document ID using 3–120 letters, numbers, periods, underscores or hyphens.");
+          input.reportValidity();
+          return;
+        }
+        input.setCustomValidity("");
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 12000);
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        showStatus("Checking the document status securely…");
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ documentId }),
+            cache: "no-store",
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            signal: controller.signal
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (response.status === 404 && payload.code === "DOCUMENT_NOT_FOUND") {
+            showStatus("No document with that ID was found.");
+            return;
+          }
+          if (!response.ok || payload.success !== true) {
+            throw new Error("The document verification service is unavailable. Try again later.");
+          }
+          displayDocument(payload.document);
+        } catch (error) {
+          showStatus(error.name === "AbortError"
+            ? "The verification request timed out. Try again later."
+            : error.message || "The document verification service is unavailable. Try again later.");
+        } finally {
+          window.clearTimeout(timeout);
+          button.disabled = false;
+          button.removeAttribute("aria-busy");
+        }
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void verifyDocument();
+      });
+      input.addEventListener("input", () => input.setCustomValidity(""));
+      const requestedId = new URLSearchParams(window.location.search).get("id");
+      if (requestedId) {
+        input.value = requestedId;
+        void verifyDocument();
+      }
+    })();
+  </script>
+</body>
+</html>

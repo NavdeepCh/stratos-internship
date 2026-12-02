@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getAuth, isSignInWithEmailLink, onAuthStateChanged, signInWithEmailLink, sendSignInLinkToEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 export const firebaseConfig = {
@@ -16,9 +16,42 @@ export const app = initializeApp(firebaseConfig, "stratos-portal");
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 
-export async function sendPasswordlessLink(email) {
+export function waitForAuthState() {
+  return new Promise((resolve) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe();
+      resolve(user);
+    }, () => {
+      unsubscribe();
+      resolve(null);
+    });
+  });
+}
+
+export function safePostSignInPath(next) {
+  try {
+    const target = new URL(next || "/my-internships", window.location.origin);
+    const allowedPaths = new Set([
+      "/my-internships",
+      "/admin",
+      "/short-term-internships/",
+      "/long-term-internships/",
+      "/summer-internships/"
+    ]);
+    if (target.origin !== window.location.origin
+      || !allowedPaths.has(target.pathname)
+      || (target.hash && !["#domains", "#application"].includes(target.hash))
+      || target.search) return "/my-internships";
+    return `${target.pathname}${target.hash}`;
+  } catch {
+    return "/my-internships";
+  }
+}
+
+export async function sendPasswordlessLink(email, next = "/my-internships") {
+  const safeNext = safePostSignInPath(next);
   await sendSignInLinkToEmail(auth, email, {
-    url: `${window.location.origin}/sign-in`,
+    url: `${window.location.origin}/sign-in?next=${encodeURIComponent(safeNext)}`,
     handleCodeInApp: true
   });
   sessionStorage.setItem("stratosSignInEmail", email);

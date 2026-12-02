@@ -1,3 +1,7 @@
-# V5 backend handoff
-Phone-only lookup: POST /my-internships-lookup {phone} returns {enrollments:[{categoryName,domainName,planName}]}. Return only minimal non-sensitive summaries; rate-limit and prevent enumeration; never return private records, IDs or documents. Empty array only after successful lookup.
-Category registration POST /register-category no longer requires phone OTP. Validate input, rate-limit, deduplicate requestId, derive trusted amount and return registrationId, expectedAmountPaise and a short-lived unguessable checkoutToken scoped to that registration. Free enrollment also returns Confirmed and Not Required. Paid order and verification endpoints require this scoped bearer token; verify captured amount, signature and ownership. No live backend changes. Existing Instant flow unchanged.
+# Frontend integration handoff
+
+Private student records require a verified Firebase-authenticated user and server-side owner authorization. There is no phone-only lookup endpoint; do not add one or use unverified phone numbers to recover private records.
+
+The category pages call the existing registration and payment Workers directly. Their category enrollment remains fail-closed until the Workers implement the schema-v2 contract, exact plan prices, ownership checks, request idempotency, recovery and authoritative captured-payment verification described in [`CATEGORY_CHECKOUT_HANDOFF.md`](CATEGORY_CHECKOUT_HANDOFF.md).
+
+Keep the homepage Instant Internship integration and its existing payment configuration separate from the new category plans. The frontend does not deploy Workers, alter Firestore rules/data or send real customer emails. Do not display a registration, payment, submission, evaluation or certificate status unless it comes from an authoritative backend record.

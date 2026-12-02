@@ -1,6 +1,59 @@
+const branchDefinitions = [
+  ["CSE / IT", /\b(software|web|frontend|backend|full.?stack|programming|developer|development|database|cloud|cyber|security|devops|api|network|mobile|android|blockchain|game|architecture|testing|quality assurance)\b/i],
+  ["AI / Data Science", /\b(artificial intelligence|genai|machine learning|deep learning|data science|data analytics|data engineering|business intelligence|analytics|computer vision|natural language|big data)\b/i],
+  ["ECE", /\b(embedded|internet of things|iot|robotics|electronics|communication systems|vlsi|pcb|microcontroller|signal processing|arduino)\b/i],
+  ["EEE", /\b(electrical|power systems|renewable energy|electric vehicle|industrial automation|control systems|smart grid)\b/i],
+  ["Mechanical", /\b(mechanical|automotive|aerospace|cad|cam|solidworks|manufacturing|mechatronics|thermal|product development)\b/i],
+  ["Civil", /\b(civil|structural|autocad|construction|building information|quantity estimation|infrastructure|transportation engineering)\b/i],
+  ["Business", /\b(business|management|finance|banking|human resources|marketing|supply chain|entrepreneurship|accounting|operations|retail|psychology|counseling)\b/i],
+  ["Creative", /\b(ui\/ux|design|media|video|content|social media|brand|fashion|graphic|product design)\b/i]
+];
+
+function classifyBranches(name, skills = []) {
+  const text = `${name} ${skills.join(" ")}`;
+  const branches = branchDefinitions
+    .filter(([, pattern]) => pattern.test(text))
+    .map(([branchName]) => branchName);
+  return branches.length ? branches : ["CSE / IT"];
+}
+
 const domain = (id, name, emoji, description, skills, project, extra = {}) => ({
-  id, name, emoji, description, skills, project, specializations: [], ...extra
+  id, name, emoji, description, skills, project, specializations: [],
+  branches: classifyBranches(name, skills),
+  keywords: [],
+  difficulty: "Beginner",
+  enabled: true,
+  availabilityStatus: "available",
+  ...extra
 });
+
+const plannedDomains = [
+  ["c-programming", "C Programming", "⌨️", "Practice procedural programming, control flow, and input validation.", ["C", "Functions", "Arrays"], "A command-line inventory tracker using sample records.", "CSE / IT"],
+  ["cpp-programming", "C++ Programming", "💻", "Apply object-oriented programming and standard containers to a small tool.", ["C++", "OOP", "STL"], "A library catalog with search and checkout states.", "CSE / IT"],
+  ["javascript-development", "JavaScript Development", "🟨", "Build an interactive browser application with accessible UI states.", ["JavaScript", "DOM", "Browser APIs"], "A study planner with local persistence.", "CSE / IT"],
+  ["react-development", "React Development", "⚛️", "Structure a component-based interface around reusable application state.", ["React", "Components", "State"], "A responsive task dashboard with empty and error states.", "CSE / IT"],
+  ["nodejs-development", "Node.js Development", "🟢", "Create a small server-side application with validated API inputs.", ["Node.js", "HTTP APIs", "Validation"], "A task API with a documented request contract.", "CSE / IT"],
+  ["generative-ai", "Generative AI", "✨", "Evaluate a bounded assistant using a small, approved set of source material.", ["Generative AI", "Evaluation", "Data handling"], "A cited FAQ assistant with documented limitations.", "AI / Data Science"],
+  ["natural-language-processing", "Natural Language Processing", "📝", "Explore a text-processing workflow using public or synthetic sample text.", ["NLP", "Text processing", "Evaluation"], "A topic classification and error-analysis report.", "AI / Data Science"],
+  ["computer-vision", "Computer Vision", "👁️", "Evaluate a small image analysis prototype on suitable sample data.", ["Image processing", "Python", "Model evaluation"], "An image classification demo with failure-case notes.", "AI / Data Science"],
+  ["civil-engineering-fundamentals", "Civil Engineering Fundamentals", "🏗️", "Explore basic planning and measurement through a documented sample case.", ["Technical drawing", "Measurements", "Documentation"], "A small site-planning concept with quantity notes.", "Civil"],
+  ["graphic-design", "Graphic Design", "🖍️", "Develop a consistent visual system for a clearly scoped communication task.", ["Layout", "Typography", "Color"], "A small campaign identity and accessible social graphic set.", "Creative"],
+  ["project-management", "Project Management", "🗂️", "Plan a bounded project using scope, milestones, risks, and status reporting.", ["Planning", "Risk tracking", "Reporting"], "A project brief, milestone schedule, and risk register.", "Business"]
+].map(([id, name, emoji, description, skills, project, branchName]) => ({
+  id,
+  name,
+  emoji,
+  description,
+  skills,
+  project,
+  branches: [branchName],
+  keywords: [],
+  difficulty: "Beginner",
+  categoryIds: [],
+  enabled: false,
+  availabilityStatus: "planned",
+  projectRequirements: ["A reviewed assignment brief and evaluation rubric must be added before enabling this domain."]
+}));
 
 export const internshipCatalog = {
   instant: {
@@ -25,11 +78,19 @@ export const internshipCatalog = {
       "Digital Marketing & Growth", "Banking & Financial Services", "Retail & Supply Chain Mgmt",
       "UI/UX Product Design", "Media & Video Production", "Apparel & Fashion Design",
       "Cyber Law & Compliance", "Psychology & Counseling"
-    ].map((name) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), name, specializations: [] })),
+    ].map((name) => domain(
+      name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+      name,
+      "🎓",
+      "Existing Instant Internship domain selection. Review the project scope and completion requirements before continuing.",
+      [],
+      "Review the assignment details provided for the selected registration.",
+      { specializations: [], keywords: name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) }
+    )),
     plans: [
       { id: "instant-basic", name: "Tier 1: Basic Virtual Internship", displayPriceINR: 99, benefits: ["Standard Virtual Internship Track", "Certificate PDF after task completion", "Basic email support"] },
-      { id: "instant-qr", name: "Tier 2: Instant PDF Certificate & QR ID", displayPriceINR: 199, benefits: ["Instant PDF certificate in email", "Secure QR code ID verification", "Guaranteed seat allocation", "Official virtual offer letter", "30-page project report kit"] },
-      { id: "instant-vip", name: "Tier 3: Stratos VIP Career Accelerator", displayPriceINR: 299, benefits: ["Instant PDF and QR ID in email", "Professional resume review", "Verified LinkedIn recommendation badge", "1-on-1 career and placement guidance", "Lifetime access to project templates"] }
+      { id: "instant-qr", name: "Tier 2: Instant PDF Certificate & QR ID", displayPriceINR: 199, benefits: ["Certificate design preview", "QR verification demonstration", "Registration and project information", "Payment confirmation after authoritative verification"] },
+      { id: "instant-vip", name: "Tier 3: Stratos VIP Career Accelerator", displayPriceINR: 299, benefits: ["Certificate design preview", "QR verification demonstration", "Registration and project information", "Payment confirmation after authoritative verification"] }
     ],
     payment: { checkoutEnabled: true, currentLiveAmountPaise: 100, currency: "INR" },
     enrollment: { available: true, deadline: null, googleFormUrl: "" }
@@ -44,12 +105,12 @@ export const internshipCatalog = {
     specializations: [],
     projectRequirements: ["Complete one assigned practical project at the selected plan's complexity.", "Follow the project guidelines and submit required deliverables.", "Certificate eligibility requires successful project evaluation."],
     milestoneRequirements: [],
-    payment: { checkoutEnabled: false, ownerApproved: false, currency: "INR" },
-    enrollment: { available: false, deadline: null, googleFormUrl: "" },
+    payment: { currency: "INR" },
+    enrollment: { enabled: true, opensAt: null, closesAt: null, batchStartAt: null, maxCapacity: null, googleFormUrl: "", admissionMode: "automatic" },
     plans: [
-      { id: "short-starter", name: "Starter", weeks: 2, proposedPriceINR: 199, level: "Beginner", projectScope: "One beginner mini project", benefits: ["Project guidelines", "Project submission facility", "Certificate after approval", "QR-based verification"] },
-      { id: "short-professional", name: "Professional", weeks: 4, proposedPriceINR: 399, level: "Intermediate", projectScope: "One intermediate practical project", recommended: true, recommendationLabel: "Balanced scope", benefits: ["Structured guidelines", "Project evaluation", "Detailed feedback", "Certificate after approval", "QR-based verification"] },
-      { id: "short-advanced", name: "Advanced", weeks: 6, proposedPriceINR: 599, level: "Advanced", projectScope: "Advanced project with additional deliverables", benefits: ["Detailed feedback", "Improvement recommendations", "Certificate after approval", "QR-based verification"] }
+      { id: "short-basic", name: "Basic", weeks: 2, pricePaise: 0, level: "Beginner", projectScope: "One beginner-level mini project", certificateIncluded: true, instantPdfIncluded: false, evaluationPriority: false, benefits: ["Access to one selected internship domain", "Beginner-level mini project", "Basic project guidelines", "Project submission and completion evaluation", "Completion status in My Internships", "Free PDF completion certificate after successful evaluation", "Unique certificate ID and QR verification", "Download from My Internships — no additional certificate fee"] },
+      { id: "short-professional", name: "Professional", weeks: 4, pricePaise: 9900, level: "Intermediate", projectScope: "One structured intermediate practical project", certificateIncluded: true, instantPdfIncluded: false, evaluationPriority: false, recommended: true, recommendationLabel: "Recommended", benefits: ["Intermediate practical project", "Structured project guidelines", "Project evaluation and detailed feedback", "Digital completion certificate after approval", "QR-based certificate verification", "Certificate download from My Internships"] },
+      { id: "short-premium", name: "Premium", weeks: 6, pricePaise: 29900, level: "Advanced", projectScope: "Advanced project with additional deliverables", certificateIncluded: true, instantPdfIncluded: true, evaluationPriority: true, benefits: ["Advanced practical project and additional deliverables", "Detailed evaluation feedback and improvement recommendations", "Priority evaluation queue", "Enrollment PDF dispatched after verified payment", "Premium completion certificate after successful evaluation", "QR-based verification and downloadable digital certificate"] }
     ],
     domains: [
       domain("web-development", "Web Development", "🌐", "Create accessible, responsive websites with core browser technologies.", ["HTML", "CSS", "JavaScript"], "Responsive portfolio website", { specializations: ["Responsive design", "Accessibility"] }),
@@ -84,12 +145,12 @@ export const internshipCatalog = {
     specializations: [],
     projectRequirements: ["Complete a structured major or capstone project.", "Submit milestone work and technical documentation.", "Complete project testing, demonstration, and final evaluation as required by the selected plan."],
     milestoneRequirements: [2, 3, 4],
-    payment: { checkoutEnabled: false, ownerApproved: false, currency: "INR" },
-    enrollment: { available: false, deadline: null, googleFormUrl: "" },
+    payment: { currency: "INR" },
+    enrollment: { enabled: true, opensAt: null, closesAt: null, batchStartAt: null, maxCapacity: null, googleFormUrl: "", admissionMode: "automatic" },
     plans: [
-      { id: "long-foundation", name: "Foundation", weeks: 8, proposedPriceINR: 499, milestones: 2, level: "Foundation", benefits: ["Structured major project", "Two milestones", "Final project report", "Project evaluation", "QR-verifiable certificate after approval"] },
-      { id: "long-professional", name: "Professional", weeks: 12, proposedPriceINR: 799, milestones: 3, level: "Intermediate / Advanced", recommended: true, recommendationLabel: "Balanced scope", benefits: ["Major project", "Three milestones", "Technical documentation", "Detailed feedback", "QR-verifiable certificate after approval"] },
-      { id: "long-advanced", name: "Advanced", weeks: 16, proposedPriceINR: 1199, milestones: 4, level: "Capstone", benefits: ["Comprehensive capstone", "Four milestones", "Documentation and testing", "Demonstration", "Final evaluation", "QR-verifiable certificate after approval"] }
+      { id: "long-basic", name: "Basic", weeks: 8, pricePaise: 0, milestones: 2, level: "Foundation", projectScope: "One structured practical project", certificateIncluded: true, instantPdfIncluded: false, evaluationPriority: false, benefits: ["One structured practical project", "Basic project guidelines", "Two project milestones", "Final project submission and completion evaluation", "Completion status in My Internships", "Free PDF completion certificate after successful evaluation", "Unique certificate ID, QR verification and download — no additional fee"] },
+      { id: "long-professional", name: "Professional", weeks: 12, pricePaise: 19900, milestones: 3, level: "Intermediate / Advanced", projectScope: "Structured major project with technical documentation", certificateIncluded: true, instantPdfIncluded: false, evaluationPriority: false, recommended: true, recommendationLabel: "Recommended", benefits: ["Structured major project", "Three project milestones and technical documentation", "Project evaluation and feedback", "Digital completion certificate after approval", "QR-based verification and download from My Internships"] },
+      { id: "long-premium", name: "Premium", weeks: 16, pricePaise: 39900, milestones: 4, level: "Capstone", projectScope: "Comprehensive capstone with testing and demonstration", certificateIncluded: true, instantPdfIncluded: true, evaluationPriority: true, benefits: ["Comprehensive capstone project", "Four milestones, advanced documentation, testing and demonstration", "Priority evaluation queue and detailed feedback", "Enrollment PDF dispatched after verified payment", "Premium completion certificate after successful evaluation", "QR verification and certificate download from My Internships"] }
     ],
     domains: [
       domain("full-stack-engineering", "Full Stack Engineering", "💻", "Design and implement an end-to-end web product with clear data boundaries.", ["Frontend", "Backend", "Database design"], "Internship management application", { overview: "Build a multi-feature web application with a coherent interface and persistent data.", objectives: ["Model user workflows", "Connect UI and API layers", "Document deployment and limitations"], milestones: ["Requirements and data model", "Core workflows and integration", "Testing and final demonstration"], deliverables: ["Source repository", "Working demo", "Architecture notes", "Test summary"] }),
@@ -124,12 +185,12 @@ export const internshipCatalog = {
     specializations: [],
     projectRequirements: ["Complete a project matched to the selected plan and domain.", "Document project work and complete evaluation.", "Provide a final demonstration where required by the selected plan."],
     milestoneRequirements: ["No stated milestone", "One progress milestone", "Multiple milestones"],
-    payment: { checkoutEnabled: false, ownerApproved: false, currency: "INR" },
-    enrollment: { available: false, deadline: null, googleFormUrl: "" },
+    payment: { currency: "INR" },
+    enrollment: { enabled: true, opensAt: null, closesAt: null, batchStartAt: null, maxCapacity: null, googleFormUrl: "", admissionMode: "automatic" },
     plans: [
-      { id: "summer-explorer", name: "Explorer", weeks: 4, proposedPriceINR: 299, level: "Beginner", benefits: ["Beginner-friendly project", "Project guidelines", "Final evaluation", "QR-verifiable certificate after approval"] },
-      { id: "summer-career-builder", name: "Career Builder", weeks: 6, proposedPriceINR: 599, level: "Intermediate", recommended: true, recommendationLabel: "Balanced scope", benefits: ["Intermediate project", "Progress milestone", "Project documentation", "Detailed feedback", "QR-verifiable certificate after approval"] },
-      { id: "summer-career-plus", name: "Career Plus", weeks: 8, proposedPriceINR: 899, level: "Comprehensive", benefits: ["Comprehensive project", "Multiple milestones", "Final demonstration", "Detailed evaluation", "QR-verifiable certificate after approval"] }
+      { id: "summer-basic", name: "Basic", weeks: 4, pricePaise: 0, level: "Beginner", projectScope: "One beginner-friendly summer project", certificateIncluded: true, instantPdfIncluded: false, evaluationPriority: false, benefits: ["Beginner-friendly summer project", "Basic project guidelines", "Project submission and completion evaluation", "Completion status in My Internships", "Free PDF completion certificate after successful evaluation", "Unique certificate ID, QR verification and download — no additional fee"] },
+      { id: "summer-professional", name: "Professional", weeks: 6, pricePaise: 14900, level: "Intermediate", projectScope: "Intermediate project with a progress milestone", certificateIncluded: true, instantPdfIncluded: false, evaluationPriority: false, recommended: true, recommendationLabel: "Recommended", benefits: ["Intermediate summer project and progress milestone", "Project documentation and evaluation feedback", "Digital completion certificate after approval", "QR-based verification and download from My Internships"] },
+      { id: "summer-premium", name: "Premium", weeks: 8, pricePaise: 34900, level: "Comprehensive", projectScope: "Comprehensive project with multiple milestones and final demonstration", certificateIncluded: true, instantPdfIncluded: true, evaluationPriority: true, benefits: ["Comprehensive summer project with multiple milestones", "Final project demonstration and detailed evaluation feedback", "Priority evaluation queue", "Enrollment PDF dispatched after verified payment", "Premium completion certificate after successful evaluation", "QR verification and downloadable digital certificate"] }
     ],
     domains: [
       domain("web-development", "Web Development", "🌐", "Create a responsive, accessible site using core web standards.", ["HTML", "CSS", "JavaScript"], "A personal portfolio with project cards and a contact section.", { objective: "Practice semantic HTML, responsive layout, and accessible interactions.", deliverables: ["Source code", "Responsive screenshots", "Short project README"] }),
@@ -168,20 +229,117 @@ const additions = {
   "Business": [["Human Resource Management","Sample onboarding plan","HR, process design"],["Finance","Fictional budget analysis","Budgeting, spreadsheets"],["Supply Chain Management","Inventory planning model","Logistics, forecasting"],["Project Management","Project schedule and risk register","Planning, risk"],["Operations Management","Process improvement study","Operations, metrics"]],
   "Creative": [["Graphic Design","Brand identity concept","Typography, layout"],["Product Design","User-tested prototype","Research, prototyping"],["Content Creation","Editorial content portfolio","Writing, editing"],["Social Media Management","Sample campaign calendar","Content strategy, analytics"]]
 };
-const branchFor = name => /artificial|machine learning|data science|data analytics|deep learning|vision|generative|natural language/i.test(name) ? "AI & Data Science" : /iot|internet of things|embedded|robot/i.test(name) ? "ECE" : /marketing|business|entrepreneur/i.test(name) ? "Business" : /ui\/ux|design/i.test(name) ? "Creative" : "CSE / IT";
+const branchFor = name => {
+  if (/artificial|machine learning|data science|data analytics|deep learning|vision|generative|natural language|intelligence dashboard/i.test(name)) return "AI / Data Science";
+  if (/iot|internet of things|embedded|robot|electronics|vlsi|pcb|communication systems/i.test(name)) return "ECE";
+  if (/electrical|power systems|renewable|electric vehicle|control systems|automation/i.test(name)) return "EEE";
+  if (/mechanical|automotive|aerospace|cad|cam|manufacturing|mechatronics/i.test(name)) return "Mechanical";
+  if (/civil|structural|construction|autocad|building information|infrastructure/i.test(name)) return "Civil";
+  if (/marketing|business|entrepreneur|management|finance|banking|human resources|supply chain|accounting|operations|retail|psychology/i.test(name)) return "Business";
+  if (/ui\/ux|design|media|video|content|social|brand|fashion|graphic/i.test(name)) return "Creative";
+  return "CSE / IT";
+};
+
+const evaluationCriteria = [
+  "Requirements coverage (40%): deliver the scoped project behavior and explain any incomplete requirement.",
+  "Technical or subject-matter quality (25%): apply the listed skills accurately and use an appropriate method.",
+  "Validation and evidence (20%): include reproducible checks, results, and analysis of limitations.",
+  "Documentation and presentation (15%): provide clear setup or usage notes and a concise demonstration."
+];
+
+function projectBrief(item, categoryId) {
+  const skills = item.skills.length ? item.skills.join(", ") : "the selected domain fundamentals";
+  const milestones = item.milestones?.length
+    ? item.milestones
+    : ["Define scope and success criteria", "Build the project and document decisions", "Validate results and prepare a demonstration"];
+  const deliverables = item.deliverables?.length
+    ? item.deliverables
+    : ["Project artifact or prototype", "Requirements and validation summary", "Reproduction or usage guide"];
+  const requirements = [
+    `Complete the scoped project: ${item.project}.`,
+    `Demonstrate the use of ${skills} in the submitted work.`,
+    "Include a short requirements-to-results mapping and evidence for at least three representative cases.",
+    "Document assumptions, data sources, safety constraints, and known limitations."
+  ];
+  return {
+    categoryId,
+    title: item.project,
+    objective: item.objective || item.description,
+    requirements,
+    milestones,
+    deliverables,
+    evaluationCriteria
+  };
+}
+
 for (const [id, prefix, prices, weeks] of [["short-term","short",[0,99,299],[2,4,6]],["long-term","long",[0,199,399],[8,12,16]],["summer","summer",[0,149,349],[4,6,8]]]) {
  const c = internshipCatalog[id];
  const basic = ["Practical project and guidelines","Project submission and evaluation","Free digital completion certificate after approval","Unique certificate ID and QR verification","Download through My Internships"];
- c.plans = ["Basic","Professional","Premium"].map((name,i)=>({id:`${prefix}-${name.toLowerCase()}`,name,level:name,weeks:weeks[i],priceINR:prices[i],amountPaise:prices[i]*100,certificateIncluded:true,instantPdfIncluded:i===2,recommended:i===1,recommendationLabel:"Recommended",benefits:[...basic,...(i>0?["Expanded project scope","Detailed evaluation feedback","Enhanced certificate design"]:[]),...(i===2?["Advanced project","Premium certificate design","Instant enrollment PDF after verified payment (requires document service)"]:[])]}));
- c.domains.forEach(d=>{d.branch=branchFor(d.name);d.difficulty=id==="long-term"?"Intermediate":"Beginner";d.categoryAvailability=[id];d.projectRequirements=["Submit project artifacts and a report", "Demonstrate results and limitations"];});
+ c.enrollment.enabled = false;
+ c.payment = { currency: "INR", checkoutEnabled: false, ownerApproved: false };
+ c.plans = ["Basic","Professional","Premium"].map((name,i)=>({
+  id:`${prefix}-${name.toLowerCase()}`,
+  name,
+  level:name,
+  weeks:weeks[i],
+  durationDays:weeks[i]*7,
+  priceINR:prices[i],
+  pricePaise:prices[i]*100,
+  amountPaise:prices[i]*100,
+  certificateIncluded:true,
+  instantPdfIncluded:i===2,
+  evaluationPriority:i===2,
+  recommended:i===1,
+  recommendationLabel:"Recommended",
+  projectScope:["Foundational project","Structured practical project","Advanced project with additional deliverables"][i],
+  benefits:[...basic,...(i>0?["Expanded project scope","Detailed evaluation feedback","Enhanced certificate design"]:[]),...(i===2?["Advanced project","Premium certificate design","Instant enrollment PDF after verified payment (requires document service)"]:[])]
+ }));
+ c.domains.forEach((d)=>{
+  d.branch=branchFor(d.name);
+  d.branches=[d.branch];
+  d.difficulty=id==="long-term"?"Intermediate":"Beginner";
+  d.categoryAvailability=[id];
+  d.projectBrief=projectBrief(d,id);
+  d.projectRequirements=d.projectBrief.requirements;
+  d.objectives=d.objectives?.length ? d.objectives : [d.projectBrief.objective, "Validate the project against documented success criteria."];
+  d.milestones=d.projectBrief.milestones;
+  d.deliverables=d.projectBrief.deliverables;
+  d.evaluationCriteria=d.projectBrief.evaluationCriteria;
+ });
  for(const [branch,entries] of Object.entries(additions)) for(const [name,project,skills] of entries){
   const key=name.toLowerCase().replace(/[^a-z0-9]+/g,"-"); if(c.domains.some(d=>d.id===key||d.name===name)) continue;
   const scope=id==="long-term"?"Build, test and document a multi-stage":id==="summer"?"Prototype and present a portfolio-ready":"Create a focused";
-  c.domains.push(domain(key,name,"◈",`${scope} ${project.toLowerCase()}.`,skills.split(", "),project,{branch,overview:project,difficulty:id==="long-term"?"Intermediate":"Beginner",categoryAvailability:[id],objective:`Apply ${skills} to the project.`,objectives:[`Apply ${skills}`,"Evaluate results"],milestones:["Design","Implementation","Evaluation"],deliverables:["Project artifacts","Test or evaluation report","Demonstration"],projectRequirements:["Submit artifacts, explain approach and evaluate results"],reviewRequired:true}));
+  const selectedBranch=branch==="AI & Data Science"?"AI / Data Science":branch;
+  const item=domain(key,name,"◈",`${scope} ${project.toLowerCase()}.`,skills.split(", "),project,{
+   branch:selectedBranch,
+   branches:[selectedBranch],
+   overview:project,
+   difficulty:id==="long-term"?"Intermediate":"Beginner",
+   categoryAvailability:[id],
+   objective:`Apply ${skills} to the project and evaluate the result.`,
+   objectives:[`Use ${skills} to complete ${project.toLowerCase()}.`,"Test the result against the stated success criteria.","Explain assumptions and limitations."],
+   milestones:["Define the scope, constraints, and success criteria.","Build or simulate the project and record key decisions.","Validate the result and prepare the final demonstration."],
+   deliverables:["Project artifact or prototype", "Requirements-to-results mapping", "Validation evidence and limitations report", "Reproduction or usage guide"],
+   evaluationCriteria,
+   reviewRequired:true,
+   enabled:false,
+   availabilityStatus:"planned"
+  });
+  item.projectBrief=projectBrief(item,id);
+  item.projectRequirements=item.projectBrief.requirements;
+  c.domains.push(item);
  }
 }
 for (const category of Object.values(internshipCatalog)) {
-  category.availableDomains = category.domains.map(({ id, name }) => ({ id, name }));
+  category.enrollment.available = Boolean(category.enrollment.enabled ?? category.enrollment.available);
+  category.enrollment.deadline = category.enrollment.closesAt ?? category.enrollment.deadline ?? null;
+  for (const plan of category.plans) {
+    if (Number.isInteger(plan.weeks)) plan.durationDays = plan.weeks * 7;
+  }
+  category.cataloguedDomains = category.domains.map(({ id, name, enabled, availabilityStatus }) => ({ id, name, enabled, availabilityStatus }));
+  category.availableDomains = category.domains
+    .filter(({ enabled, availabilityStatus, reviewRequired }) => enabled && availabilityStatus === "available" && !reviewRequired)
+    .map(({ id, name }) => ({ id, name }));
   category.availableSpecializations = [
     ...category.specializations,
     ...category.domains.flatMap((item) => item.specializations)
@@ -194,6 +352,38 @@ for (const category of Object.values(internshipCatalog)) {
   category.googleForm = { url: category.enrollment.googleFormUrl, configured: Boolean(category.enrollment.googleFormUrl) };
 }
 
+const domainIndex = new Map();
+for (const category of Object.values(internshipCatalog)) {
+  for (const item of category.domains) {
+    const existing = domainIndex.get(item.id);
+    if (existing) {
+      existing.categoryIds.push(category.id);
+      existing.categoryDetails[category.id] = item;
+    } else {
+      domainIndex.set(item.id, {
+        ...item,
+        categoryIds: [category.id],
+        categoryDetails: { [category.id]: item }
+      });
+    }
+  }
+}
+for (const item of plannedDomains) {
+  if (!domainIndex.has(item.id)) domainIndex.set(item.id, { ...item, categoryDetails: {} });
+}
+
+export const domainCatalog = [...domainIndex.values()];
+
 export function getInternshipCategory(categoryId) {
   return internshipCatalog[categoryId] || null;
+}
+
+export function getAvailableDomains(categoryId) {
+  const category = getInternshipCategory(categoryId);
+  return category ? category.domains.filter((item) => item.enabled && item.availabilityStatus === "available") : [];
+}
+
+export function getInternshipPlan(categoryId, planId) {
+  const category = getInternshipCategory(categoryId);
+  return category?.plans.find((plan) => plan.id === planId) || null;
 }

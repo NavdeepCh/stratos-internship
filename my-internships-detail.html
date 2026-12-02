@@ -7,6 +7,7 @@
   <title>Internship Details | Stratos Virtual Internships</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/portal.css">
   <style>
     :root { --ink:#171b19; --muted:#6b716c; --green:#c9f36a; --paper:#f5f5f0; --line:#d9ddd5; }
     body { margin:0; font-family:"DM Sans",sans-serif; color:var(--ink); background:var(--paper); }
@@ -14,7 +15,7 @@
   </style>
 <link rel="icon" sizes="16x16 32x32 48x48" href="/favicon.ico"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"></head>
 <body>
-  <header class="bg-white border-b border-[var(--line)] h-20 px-6 flex items-center"><a href="/my-internships" class="flex items-center gap-3"><img src="/stratos-logo.svg" alt="" class="w-12 h-12 rounded-xl"><span class="font-black">STRATOS</span></a></header>
+  <header class="bg-white border-b border-[var(--line)] h-20 px-6 flex items-center justify-between"><a href="/my-internships" class="flex items-center gap-3"><img src="/stratos-logo.svg" alt="" class="w-12 h-12 rounded-xl"><span class="font-black">STRATOS</span></a><button id="signOut" class="border border-[var(--line)] px-4 py-2 text-xs font-bold rounded">Sign Out</button></header>
   <main class="max-w-5xl mx-auto px-4 py-12">
     <a href="/my-internships" class="text-sm underline">← My Internships</a>
     <section id="content" class="mt-6"></section>
@@ -23,27 +24,182 @@
     import { requireStudent, signOutStudent } from "/js/auth.js";
     import { getEnrollment } from "/js/enrollment-service.js";
     import { getProject } from "/js/projects.js";
-    requireStudent(async(user)=>{
-      const parts=location.pathname.split("/").filter(Boolean);
-      const id=decodeURIComponent(parts.at(-1)||"");
-      const enrollment=await getEnrollment(user,id);
-      if(!enrollment){document.querySelector("#content").innerHTML='<p class="text-red-700 font-bold">Internship not found or not authorized.</p>';return;}
-      const project=getProject(enrollment.track);
-      document.querySelector("#content").innerHTML=`
-        <h1 class="text-4xl font-black">${enrollment.track||"Internship"}</h1>
-        <p class="text-sm text-[var(--muted)] mt-2">${enrollment.category||"Internship"} · ${enrollment.registrationId}</p>
-        <div class="grid md:grid-cols-3 gap-4 my-8">
-          <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Payment</small><strong class="block mt-1">${enrollment.paymentStatus||"PENDING"}</strong></div>
-          <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Project</small><strong class="block mt-1">${enrollment.projectStatus||"REGISTERED"}</strong></div>
-          <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Certificate</small><strong class="block mt-1">${enrollment.certificateStatus||"NOT_ISSUED"}</strong></div>
-        </div>
-        ${project?`<article class="bg-white border border-[var(--line)] rounded-3xl p-8">
-          <h2 class="text-2xl font-black">${project.title}</h2><p class="text-sm text-[var(--muted)] mt-3">${project.description}</p>
-          <h3 class="font-black mt-6 mb-2">Technologies</h3><ul class="text-sm list-disc pl-5">${project.technologies.map(v=>`<li>${v}</li>`).join("")}</ul>
-          <h3 class="font-black mt-6 mb-2">Deliverables</h3><ul class="text-sm list-disc pl-5">${project.deliverables.map(v=>`<li>${v}</li>`).join("")}</ul>
-          <h3 class="font-black mt-6 mb-2">Evaluation criteria</h3><ul class="text-sm list-disc pl-5">${project.rubric.map(v=>`<li>${v}</li>`).join("")}</ul>
-          ${enrollment.projectSubmissionUrl?`<a href="${enrollment.projectSubmissionUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex mt-8 bg-[var(--green)] px-5 py-3 rounded text-xs font-black">Submit Project</a>`:`<p class="mt-8 text-sm text-red-700">Project submission form is not configured for this enrollment.</p>`}
-        </article>`:`<p class="text-sm text-red-700">A project assignment has not been configured for this track.</p>`}`;
+    import { getInternshipCategory, getInternshipPlan } from "/js/internship-catalog.js";
+    document.querySelector("#signOut").addEventListener("click", signOutStudent);
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+    const httpsUrl = (value) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" ? url.href : null;
+      } catch {
+        return null;
+      }
+    };
+    const formatDate = (value) => {
+      const date = new Date(typeof value?.toDate === "function" ? value.toDate() : value);
+      return Number.isNaN(date.getTime()) ? "Not available" : new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(date);
+    };
+    async function checkInstantPaymentStatus(user, registrationId, message) {
+      if (location.hostname !== "internships.stratosglobal.tech") {
+        throw new Error("Live payment-status checks are disabled on preview and local deployments.");
+      }
+      const response = await fetch("https://stratos-payment.stratos-global.workers.dev/payment-status", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${await user.getIdToken()}`
+        },
+        body: JSON.stringify({ registrationId, checkOnly: true }),
+        cache: "no-store"
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Payment status could not be checked.");
+      if ((result.paymentVerified === true || result.paymentVerified === "true") && result.status === "Paid") {
+        if ((Number.isInteger(result.amountPaidPaise) && result.amountPaidPaise !== 100)
+          || (result.paymentGatewayStatus && result.paymentGatewayStatus !== "captured")) {
+          throw new Error("The recorded payment details need support review. Do not pay again.");
+        }
+        message.textContent = "The payment service reports this payment as verified. Refreshing the registration…";
+        window.location.reload();
+        return;
+      }
+      message.textContent = `Payment remains ${String(result.status || "pending")}. No new payment order was created.`;
+    }
+
+    requireStudent(async (user) => {
+      const content = document.querySelector("#content");
+      let id = new URLSearchParams(location.search).get("registrationId");
+      try {
+        id ||= decodeURIComponent(location.pathname.split("/").filter(Boolean).at(-1) || "");
+      } catch {
+        id = "";
+      }
+      if (!/^SGE-\d{2}-INT-\d{6}$/.test(id)) {
+        content.textContent = "The registration link is invalid.";
+        return;
+      }
+      try {
+        const enrollment = await getEnrollment(user, id);
+        if (!enrollment) {
+          content.innerHTML = '<p class="text-red-700 font-bold">Internship not found or not authorized.</p>';
+          return;
+        }
+        const categoryId = String(enrollment.categoryId || "instant");
+        const categoryName = enrollment.categoryName || enrollment.category || ({
+          instant: "Instant Internship",
+          "short-term": "Short-Term Internship",
+          "long-term": "Long-Term Internship",
+          summer: "Summer Internship"
+        })[categoryId] || "Internship";
+        const domainName = enrollment.domainName || enrollment.track || "Project details unavailable";
+        const category = getInternshipCategory(categoryId);
+        const domain = category?.domains.find((item) => item.id === enrollment.domainId || item.name === domainName);
+        const plan = getInternshipPlan(categoryId, enrollment.planId);
+        const project = domain?.projectBrief ? {
+          title: domain.projectBrief.title,
+          description: domain.projectBrief.objective,
+          requirements: domain.projectBrief.requirements,
+          deliverables: domain.projectBrief.deliverables,
+          rubric: domain.projectBrief.evaluationCriteria
+        } : getProject(enrollment.track || domainName);
+        const submissionUrl = httpsUrl(enrollment.projectSubmissionUrl);
+        const enrollmentDocumentUrl = httpsUrl(enrollment.enrollmentDocumentUrl);
+        const completionCertificateUrl = httpsUrl(enrollment.completionCertificateUrl);
+        const paymentState = String(enrollment.paymentStatus || "").toLowerCase();
+        const paymentVerified = enrollment.paymentVerified === true || enrollment.paymentVerified === "true";
+        const amountPaidPaise = [enrollment.amountPaidPaise, enrollment.paymentAmountPaise, enrollment.paymentAmount]
+          .filter((value) => value !== undefined && value !== null && value !== "")
+          .map(Number)
+          .find(Number.isSafeInteger);
+        const registeredAmountPaise = enrollment.expectedAmountPaise === null
+          || enrollment.expectedAmountPaise === undefined
+          || enrollment.expectedAmountPaise === ""
+          ? Number.NaN
+          : Number(enrollment.expectedAmountPaise);
+        const expectedAmountPaise = categoryId === "instant"
+          ? 100
+          : Number.isSafeInteger(registeredAmountPaise)
+            ? registeredAmountPaise
+            : plan?.pricePaise;
+        const amountMatches = expectedAmountPaise === undefined || expectedAmountPaise === null
+          ? categoryId === "instant"
+          : amountPaidPaise === expectedAmountPaise;
+        const verifiedPaid = paymentState === "paid" && paymentVerified && amountMatches;
+        const paymentPending = categoryId === "instant"
+          ? ["pending", "created", "awaiting payment", "payment pending", "failed", "cancelled"].includes(paymentState)
+            || (paymentState === "paid" && !verifiedPaid)
+          : (enrollment.paymentRequired === true || enrollment.expectedAmountPaise > 0)
+            && !verifiedPaid;
+        const durationDays = enrollment.durationDays || plan?.durationDays;
+        const amount = Number.isSafeInteger(amountPaidPaise)
+          ? `₹${(amountPaidPaise / 100).toLocaleString("en-IN")}`
+          : "Not available";
+        const paymentLabel = paymentState === "paid" && !verifiedPaid
+          ? "Paid status requires payment verification review"
+          : enrollment.paymentStatus || "Status unavailable";
+
+        content.innerHTML = `
+          <p class="text-xs font-extrabold uppercase tracking-wide text-[var(--muted)]">${escapeHtml(categoryName)}</p>
+          <h1 class="text-4xl font-black mt-2">${escapeHtml(domainName)}</h1>
+          <p class="text-sm text-[var(--muted)] mt-2">Registration ID: ${escapeHtml(enrollment.registrationId)}</p>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 my-8">
+            <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Plan</small><strong class="block mt-1">${escapeHtml(enrollment.planName || enrollment.plan || "Not available")}</strong></div>
+            <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Duration</small><strong class="block mt-1">${escapeHtml(durationDays ? `${durationDays} days` : "Not available")}</strong></div>
+            <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Payment</small><strong class="block mt-1">${escapeHtml(paymentLabel)}</strong><span class="text-xs text-[var(--muted)]">Paid: ${escapeHtml(amount)}</span></div>
+            <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><small>Certificate</small><strong class="block mt-1">${escapeHtml(enrollment.certificateStatus || "Status unavailable")}</strong></div>
+          </div>
+          <section class="grid sm:grid-cols-2 gap-4 mb-8">
+            <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><h2 class="font-black">Internship dates</h2><p class="mt-2 text-sm text-[var(--muted)]">${escapeHtml(formatDate(enrollment.startDate))} – ${escapeHtml(formatDate(enrollment.endDate))}</p></div>
+            <div class="bg-white border border-[var(--line)] rounded-2xl p-5"><h2 class="font-black">Project status</h2><p class="mt-2 text-sm text-[var(--muted)]">${escapeHtml(enrollment.projectStatus || enrollment.internshipStatus || "Status unavailable")}</p><p class="mt-2 text-sm text-[var(--muted)]">Submission: ${escapeHtml(enrollment.submissionStatus || "Not recorded")}</p><p class="mt-2 text-sm text-[var(--muted)]">Evaluation: ${escapeHtml(enrollment.evaluationStatus || "Status unavailable")}</p></div>
+          </section>
+          <section class="bg-white border border-[var(--line)] rounded-3xl p-6 sm:p-8">
+            <h2 class="text-2xl font-black">Project and documents</h2>
+            ${project ? `
+              <h3 class="font-black mt-6">${escapeHtml(project.title)}</h3>
+              <p class="text-sm text-[var(--muted)] mt-2">${escapeHtml(project.description)}</p>
+              ${project.requirements?.length ? `<h3 class="font-black mt-6 mb-2">Project requirements</h3><ul class="text-sm text-[var(--muted)] list-disc pl-5">${project.requirements.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
+              <h3 class="font-black mt-6 mb-2">Deliverables</h3>
+              <ul class="text-sm text-[var(--muted)] list-disc pl-5">${project.deliverables.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+              <h3 class="font-black mt-6 mb-2">Evaluation criteria</h3>
+              <ul class="text-sm text-[var(--muted)] list-disc pl-5">${project.rubric.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : `
+              <p class="mt-4 text-sm text-[var(--muted)]">Project-specific instructions are not available for this registration yet.</p>`}
+            <div class="flex flex-wrap gap-3 mt-6">
+              ${submissionUrl ? `<a href="${escapeHtml(submissionUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex bg-[var(--green)] px-5 py-3 rounded text-xs font-black">Submit project</a>` : ""}
+              ${enrollmentDocumentUrl ? `<a href="${escapeHtml(enrollmentDocumentUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex border border-[var(--line)] px-5 py-3 rounded text-xs font-black">Download enrollment document</a>` : ""}
+              ${completionCertificateUrl ? `<a href="${escapeHtml(completionCertificateUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex border border-[var(--line)] px-5 py-3 rounded text-xs font-black">Download completion certificate</a>` : ""}
+              ${paymentPending ? `<button id="checkPaymentStatus" type="button" class="inline-flex border border-[var(--line)] px-5 py-3 rounded text-xs font-black">${categoryId === "instant" ? "Check payment status" : "Check / resume payment"}</button>` : ""}
+            </div>
+            <p id="paymentStatusMessage" class="mt-4 text-sm text-[var(--muted)]" role="status" aria-live="polite"></p>
+            ${!submissionUrl ? '<p class="mt-5 text-sm text-[var(--muted)]">A project submission form is not configured for this registration.</p>' : ""}
+            ${paymentPending ? `<p class="mt-5 text-sm text-[var(--muted)]">${categoryId === "instant" ? "Check the existing payment status here. This page will not create a duplicate payment order." : "Payment is not confirmed. Check its authoritative status before attempting another payment."}</p>` : ""}
+            <p class="mt-5 text-sm text-[var(--muted)]">A completion certificate is available only after successful project evaluation.</p>
+          </section>`;
+        if (paymentPending) {
+          const button = content.querySelector("#checkPaymentStatus");
+          const message = content.querySelector("#paymentStatusMessage");
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            message.textContent = "Checking authoritative payment status…";
+            try {
+              if (categoryId === "instant") {
+                await checkInstantPaymentStatus(user, enrollment.registrationId, message);
+              } else {
+                const { recoverEnrollmentPayment } = await import("/js/category-checkout.js");
+                await recoverEnrollmentPayment(enrollment.registrationId, message);
+              }
+            } catch (error) {
+              message.textContent = error.message || "Payment status could not be checked. Try again later.";
+            } finally {
+              button.disabled = false;
+            }
+          });
+        }
+      } catch (error) {
+        console.error("Could not load internship details:", error);
+        content.innerHTML = '<p class="text-red-700 font-bold" role="alert">Internship details could not be loaded. Check your connection and try again.</p>';
+      }
     });
   </script>
 </body>
