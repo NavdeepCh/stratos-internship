@@ -63,29 +63,34 @@ function renderDomain(item) {
     item.name, item.description, item.project, skills, ...(item.keywords || []), ...branches,
     ...(item.objectives || []), ...(item.projectRequirements || [])
   ].join(" ").toLowerCase();
-  const selectable = item.enabled !== false && item.availabilityStatus === "available" && !item.reviewRequired;
   return `<article class="domain-card" data-domain-card="${escapeHtml(item.id)}" data-domain-search="${escapeHtml(searchable)}" data-domain-branches="${escapeHtml(branches.join("|"))}">
     <div class="domain-card-content">
       <span class="domain-icon" aria-hidden="true">${escapeHtml(item.emoji)}</span>
       <h3>${escapeHtml(item.name)}</h3>
       <p class="domain-branch-tags">${branches.map((branch) => `<span>${escapeHtml(branch)}</span>`).join("")}</p>
       <p class="domain-description">${escapeHtml(item.description)}</p>
-      <p class="domain-level">Difficulty: ${escapeHtml(item.difficulty || "Beginner")}</p>
-      <p class="domain-card-label">Skills covered</p>
-      <p class="domain-card-value">${escapeHtml(skills)}</p>
-      <p class="domain-card-label">Example project</p>
-      <p class="domain-card-value">${escapeHtml(item.project)}</p>
-      ${!selectable ? `<p class="domain-review-note">Project brief and operational support are still under review; this domain cannot enroll yet.</p>` : ""}
+      <p class="domain-project"><strong>Project:</strong> ${escapeHtml(item.project)}</p>
+      <p class="domain-card-value"><strong>Skills:</strong> ${escapeHtml(skills)}</p>
       ${details ? `<details class="domain-more"><summary>Project brief, objectives and evaluation</summary><div>${details}</div></details>` : ""}
-      <button class="button button-outline domain-select" type="button" data-select-domain="${escapeHtml(item.id)}" aria-pressed="false"${selectable ? "" : " disabled"}>${selectable ? "Select Domain" : "In review"}</button>
+      <button class="button button-outline domain-select" type="button" data-select-domain="${escapeHtml(item.id)}" aria-pressed="false">Select domain</button>
     </div>
   </article>`;
+}
+
+function renderFormPlan(plan, index) {
+  const isFree = plan.pricePaise === 0;
+  const duration = formatDuration(plan.weeks);
+  return `<label class="package-option${index === 0 ? " package-option-selected" : ""}" data-package-option="${escapeHtml(plan.id)}">
+    <input type="radio" name="plan" value="${escapeHtml(plan.id)}"${index === 0 ? " checked" : ""} required>
+    <span class="package-option-copy"><strong>${escapeHtml(plan.name)}</strong><small>${duration}</small></span>
+    <strong class="package-option-price">${formatPrice(plan.pricePaise)}</strong>
+  </label>`;
 }
 
 function renderPlan(plan) {
   const isPremium = plan.id.endsWith("-premium");
   const isFree = plan.pricePaise === 0;
-  const label = isFree ? "Start for Free" : `Choose ${escapeHtml(plan.name)}`;
+  const label = isFree ? "Select Basic — Free" : `Select ${escapeHtml(plan.name)}`;
   const badges = [
     plan.recommended && `<span class="plan-recommendation">${escapeHtml(plan.recommendationLabel || "Recommended")}</span>`,
     isPremium && `<span class="premium-badge">Premium benefits</span>`
@@ -376,8 +381,119 @@ app.innerHTML = `
     <p>© ${new Date().getFullYear()} Stratos Global Education</p>
   </footer>`;
 
+const main = app.querySelector("main");
+const hero = main.querySelector(".hero");
+const domainsSection = main.querySelector(".domains-section");
+const applicationSection = main.querySelector(".application-section");
+const registrationLayout = document.createElement("section");
+registrationLayout.className = "registration-first";
+registrationLayout.setAttribute("aria-label", `${category.name} registration`);
+const registrationLeft = document.createElement("div");
+registrationLeft.className = "registration-left";
+main.insertBefore(registrationLayout, hero);
+registrationLayout.append(registrationLeft, applicationSection);
+registrationLeft.append(hero, domainsSection);
+hero.classList.add("category-intro");
+hero.querySelector(".overview-card")?.remove();
+hero.querySelector(".hero-description").textContent = category.description;
+hero.querySelector(".hero-facts").innerHTML = `
+  <span>${durationText}</span>
+  <span>${activeDomains.length} project domains</span>
+  <span>Virtual · project-based</span>
+  <span>Completion certificate after evaluation</span>`;
+hero.querySelector(".hero-actions").innerHTML = `
+  <a class="button button-primary" href="#application">Apply now <span aria-hidden="true">→</span></a>
+  <a class="button button-secondary" href="#plans">Compare packages</a>`;
+hero.querySelector("#availabilityMessage").textContent =
+  "Choose a project and package here. Secure registration and payment availability are checked when you submit.";
+app.querySelector(".desktop-nav .button").href = "#application";
+app.querySelector(".desktop-nav .button").textContent = "Apply Now";
+app.querySelector(".mobile-nav a:last-child").href = "#application";
+app.querySelector(".mobile-nav a:last-child").textContent = "Apply Now";
+domainsSection.querySelector(".section-heading").innerHTML = `
+  <p class="eyebrow">${activeDomains.length} AVAILABLE PROJECT DOMAINS</p>
+  <h2 id="domains-title">Choose your project</h2>
+  <p>Search by subject or branch. Selecting a card updates the application form without clearing your details.</p>`;
+domainsSection.querySelector(".domains-grid").innerHTML = activeDomains.map(renderDomain).join("");
+domainsSection.querySelector("[data-selected-domain]").textContent = "Choose a domain";
+main.querySelector("[data-plan-domain]").textContent = "Choose a domain";
+main.querySelector(".stats-strip [data-count-target]")?.setAttribute("data-count-target", String(activeDomains.length));
+main.querySelector(".stats-strip [data-count-target]").textContent = String(activeDomains.length);
+main.querySelector(".stats-strip [data-count-target] + span").textContent = "Available project domains";
+main.querySelectorAll(".stats-strip [data-count-target]")[1]?.setAttribute("data-count-target", String(activeDomains.length));
+main.querySelectorAll(".stats-strip [data-count-target]")[1].textContent = String(activeDomains.length);
+main.querySelectorAll(".stats-strip [data-count-target] + span")[1].textContent = "Supported domains";
+app.querySelector(".mobile-apply-bar a").href = "#application";
+app.querySelector(".mobile-apply-bar a").textContent = "Apply Now";
+applicationSection.innerHTML = `
+  <div class="application-panel">
+    <p class="eyebrow">${escapeHtml(category.name)} · ENROLLMENT</p>
+    <h2 id="application-title">Apply now</h2>
+    <p class="application-intro">Complete one form to register. You can browse domains beside this form or search for one here.</p>
+    <p class="application-selection" aria-live="polite">Selected: <strong data-selected-plan>Basic · ${formatDuration(category.plans[0].weeks)}</strong><span> · </span><strong data-application-domain>Choose a domain</strong></p>
+    <form id="enrollForm" class="category-enrollment-form">
+      <div class="registration-fields">
+        <label>Full name<input name="fullName" required maxlength="120" autocomplete="name"></label>
+        <label class="phone-field">Mobile number <span class="phone-prefix" id="mobilePrefix">+91</span><input name="phone" required pattern="[0-9]{10}" inputmode="numeric" maxlength="10" autocomplete="tel-national" aria-describedby="mobilePrefix"></label>
+        <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>College / institution<input name="college" required maxlength="180" autocomplete="organization"></label>
+        <label>Academic branch<select name="academicBranch" required><option value="">Select branch</option>${filters.slice(1).map((filter) => `<option value="${escapeHtml(filter.id)}">${escapeHtml(filter.label)}</option>`).join("")}</select></label>
+        <label>Academic year<select name="academicYear" required><option value="">Select year</option><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="Graduate">Graduate</option></select></label>
+        <label class="form-domain-field">Internship domain
+          <input name="domain" id="formDomain" list="categoryDomainOptions" placeholder="Search or type a domain" required autocomplete="off">
+          <datalist id="categoryDomainOptions">${activeDomains.map((domain) => `<option value="${escapeHtml(domain.name)}"></option>`).join("")}</datalist>
+        </label>
+      </div>
+      <fieldset class="package-picker">
+        <legend>Select package</legend>
+        <div class="package-options">${category.plans.map(renderFormPlan).join("")}</div>
+      </fieldset>
+      <div class="date-fields">
+        <label>Start date<input name="startDate" type="date" required></label>
+        <label>End date<input id="endDate" name="endDate" type="date" readonly required></label>
+      </div>
+      <div class="payment-summary" aria-live="polite">
+        <span>Amount payable</span><strong data-payment-total>${formatPrice(category.plans[0].pricePaise)}</strong>
+        <small data-payment-duration>${formatDuration(category.plans[0].weeks)} · completion certificate after successful evaluation</small>
+      </div>
+      <label class="consent"><input type="checkbox" name="consent" required> I agree to the program terms and processing of my registration details. Read the <a href="/privacy-policy">Privacy Policy</a> and <a href="/terms-and-conditions">Terms</a>.</label>
+      <button class="button button-primary enrollment-submit" type="submit" data-submit-button>Register for Free</button>
+      <p class="availability-message form-auth-note">You can complete this form before signing in. If secure account verification is needed, your entries will be kept for this browser session.</p>
+      <div class="mobile-verification-panel" data-mobile-verification hidden>
+        <p>Verify the same mobile number you entered above. This protects your account and registration.</p>
+        <label>6-digit verification code<input data-mobile-code inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
+        <div><button class="button button-secondary" type="button" data-confirm-mobile>Verify mobile</button><button class="text-button" type="button" data-resend-mobile>Send a new code</button></div>
+      </div>
+      <div id="phoneAuthRecaptcha" class="phone-auth-recaptcha" aria-hidden="true"></div>
+      <p id="enrollStatus" class="enrollment-status" role="status" aria-live="polite"></p>
+      <div class="enrollment-recovery-actions" data-enrollment-actions hidden>
+        <button class="button button-secondary" type="button" data-retry-payment>Retry payment</button>
+        <button class="button button-outline" type="button" data-check-payment>Check payment status</button>
+        <a class="button button-outline" href="/my-internships">View My Internships</a>
+      </div>
+    </form>
+    <section class="enrollment-confirmation" data-enrollment-confirmation hidden aria-live="polite">
+      <p class="confirmation-mark" aria-hidden="true">✓</p>
+      <p class="eyebrow">REGISTRATION CONFIRMED</p>
+      <h3>You’re enrolled</h3>
+      <dl>
+        <div><dt>Student</dt><dd data-confirmation-name></dd></div>
+        <div><dt>Registration ID</dt><dd data-confirmation-id></dd></div>
+        <div><dt>Internship</dt><dd data-confirmation-category></dd></div>
+        <div><dt>Domain</dt><dd data-confirmation-domain></dd></div>
+        <div><dt>Package</dt><dd data-confirmation-plan></dd></div>
+        <div><dt>Duration</dt><dd data-confirmation-duration></dd></div>
+        <div><dt>Dates</dt><dd data-confirmation-dates></dd></div>
+        <div><dt>Payment status</dt><dd data-confirmation-payment></dd></div>
+      </dl>
+      <p data-confirmation-next-steps></p>
+      <a class="button button-primary" href="/my-internships">View My Internships</a>
+      <a class="button button-secondary" href="/">Return to homepage</a>
+    </section>
+  </div>`;
+
 let selectedDomain = null;
-let selectedPlan = null;
+let selectedPlan = category.plans[0];
 let activeFilter = "all";
 let showAllDomains = false;
 
@@ -393,21 +509,39 @@ function persistSelection(resumeEnrollment = false) {
 
 function updateSelectionUI() {
   const domainName = selectedDomain?.name || "Choose a domain";
-  app.querySelector("[data-selected-domain]").textContent = domainName;
-  app.querySelector("[data-plan-domain]").textContent = selectedDomain?.name || "Choose a domain above";
-  app.querySelector("[data-application-domain]").textContent = domainName;
-  app.querySelector("[data-selected-plan]").textContent = selectedPlan
-    ? `${selectedPlan.name} · ${formatDuration(selectedPlan.weeks)}`
-    : "Choose a plan";
+  app.querySelectorAll("[data-selected-domain]").forEach((node) => { node.textContent = domainName; });
+  app.querySelectorAll("[data-plan-domain]").forEach((node) => {
+    node.textContent = selectedDomain?.name || "Choose a domain";
+  });
+  app.querySelectorAll("[data-application-domain]").forEach((node) => { node.textContent = domainName; });
+  app.querySelectorAll("[data-selected-plan]").forEach((node) => {
+    node.textContent = selectedPlan
+      ? `${selectedPlan.name} · ${formatDuration(selectedPlan.weeks)}`
+      : "Choose a package";
+  });
   app.querySelector("[data-mobile-selection]").textContent = selectedDomain
     ? `${selectedDomain.name}${selectedPlan ? ` · ${selectedPlan.name}` : ""}`
-    : "Choose a domain to get started";
+    : `${selectedPlan?.name || "Choose a package"} · choose a domain`;
+  const domainInput = app.querySelector("#formDomain");
+  if (domainInput && domainInput.value !== (selectedDomain?.name || "")) {
+    domainInput.value = selectedDomain?.name || "";
+  }
+  const total = app.querySelector("[data-payment-total]");
+  const duration = app.querySelector("[data-payment-duration]");
+  const submitButton = app.querySelector("[data-submit-button]");
+  if (selectedPlan) {
+    total.textContent = formatPrice(selectedPlan.pricePaise);
+    duration.textContent = `${formatDuration(selectedPlan.weeks)} · completion certificate after successful evaluation`;
+    submitButton.textContent = selectedPlan.pricePaise === 0
+      ? "Register for Free"
+      : `Register & Pay ${formatPrice(selectedPlan.pricePaise)}`;
+  }
   app.querySelectorAll("[data-domain-card]").forEach((card) => {
     const isSelected = card.dataset.domainCard === selectedDomain?.id;
     card.classList.toggle("domain-card-selected", isSelected);
     const button = card.querySelector("[data-select-domain]");
     button.setAttribute("aria-pressed", String(isSelected));
-    button.textContent = isSelected ? "Selected Domain" : "Select Domain";
+    button.textContent = isSelected ? "Selected" : "Select domain";
   });
   app.querySelectorAll("[data-plan-card]").forEach((card) => {
     const isSelected = card.dataset.planCard === selectedPlan?.id;
@@ -417,7 +551,11 @@ function updateSelectionUI() {
     if (isSelected) button.setAttribute("aria-label", `${button.textContent}, selected`);
     else button.removeAttribute("aria-label");
   });
-  app.querySelector("[data-change-domain]").hidden = !selectedDomain;
+  app.querySelectorAll('input[name="plan"]').forEach((input) => {
+    input.checked = input.value === selectedPlan?.id;
+    input.closest(".package-option")?.classList.toggle("package-option-selected", input.checked);
+  });
+  app.querySelectorAll("[data-change-domain]").forEach((button) => { button.hidden = !selectedDomain; });
 }
 
 function filterDomains() {
@@ -428,7 +566,7 @@ function filterDomains() {
     const matchesFilter = activeFilter === "all" || card.dataset.domainBranches.split("|").includes(activeFilter);
     if (matchesSearch && matchesFilter) matching.push(card);
   });
-  const shown = showAllDomains ? matching.length : Math.min(matching.length, 12);
+  const shown = showAllDomains ? matching.length : Math.min(matching.length, 6);
   matching.forEach((card, index) => {
     card.hidden = index >= shown;
   });
@@ -448,8 +586,7 @@ function restoreSelection() {
     if (stored?.categoryId !== categoryId) return false;
     selectedDomain = domainById(stored.domainId);
     if (selectedDomain?.enabled === false || selectedDomain?.reviewRequired) selectedDomain = null;
-    selectedPlan = planById(stored.planId);
-    if (!selectedDomain) selectedPlan = null;
+    selectedPlan = planById(stored.planId) || category.plans[0];
     updateSelectionUI();
     return stored.resumeEnrollment === true && selectedDomain && selectedPlan;
   } catch {
@@ -472,30 +609,18 @@ app.addEventListener("click", (event) => {
   if (domainButton) {
     selectedDomain = domainById(domainButton.dataset.selectDomain);
     if (!selectedDomain || selectedDomain.enabled === false || selectedDomain.reviewRequired) return;
-    selectedPlan = null;
-    app.querySelector("#formDomain").value = selectedDomain.name;
-    app.querySelector("#formPlan").value = "";
     updateSelectionUI();
-    app.querySelector("#domainStatus").textContent = `${selectedDomain.name} selected. Choose a plan to continue.`;
+    app.querySelector("#domainStatus").textContent = `${selectedDomain.name} selected.`;
     persistSelection();
-    app.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
 
   if (planButton) {
-    if (!selectedDomain) {
-      app.querySelector("#domainStatus").textContent = "Choose a domain before selecting a plan.";
-      app.querySelector("#domains").scrollIntoView({ behavior: "smooth", block: "start" });
-      app.querySelector("#domainSearch").focus({ preventScroll: true });
-      return;
-    }
     selectedPlan = planById(planButton.dataset.selectPlan);
     if (!selectedPlan) return;
-    app.querySelector("#formPlan").value = selectedPlan.name;
     updateSelectionUI();
     persistSelection();
     updateEndDate();
-    app.querySelector("#application").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
 
@@ -528,9 +653,110 @@ app.querySelector("[data-show-more-domains]").addEventListener("click", (event) 
 const form = app.querySelector("#enrollForm");
 const startDateInput = form.elements.namedItem("startDate");
 const endDateInput = form.elements.namedItem("endDate");
+const formDomainInput = form.elements.namedItem("domain");
+const status = app.querySelector("#enrollStatus");
+const recoveryActions = app.querySelector("[data-enrollment-actions]");
+const pendingRegistrationKey = `stratosPendingCategoryRegistration:${categoryId}`;
+let pendingPaymentRegistrationId = "";
+try {
+  pendingPaymentRegistrationId = sessionStorage.getItem(pendingRegistrationKey) || "";
+} catch {
+  setStatus("This browser cannot restore a previous payment attempt. Keep the current page open while continuing.", "error");
+}
 const today = new Date();
 const todayLocal = new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 startDateInput.min = todayLocal;
+startDateInput.value = todayLocal;
+
+function saveFormDraft() {
+  const values = Object.fromEntries(new FormData(form));
+  try {
+    sessionStorage.setItem(`stratosCategoryFormDraft:${categoryId}`, JSON.stringify(values));
+  } catch {
+    status.textContent = "Your browser could not save this form for recovery. Keep this page open while continuing.";
+    status.dataset.kind = "error";
+  }
+}
+
+function restoreFormDraft() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`stratosCategoryFormDraft:${categoryId}`) || "null");
+    if (!saved || typeof saved !== "object") return;
+    for (const [name, value] of Object.entries(saved)) {
+      const field = form.elements.namedItem(name);
+      if (field && typeof value === "string" && name !== "plan") field.value = value;
+      if (name === "consent" && value === "on") form.elements.namedItem("consent").checked = true;
+      if (name === "plan") selectedPlan = planById(value) || selectedPlan;
+    }
+    const restoredDomain = domainById(saved.domainId) || activeDomains.find((item) => item.name === saved.domain);
+    if (restoredDomain && activeDomains.some(({ id }) => id === restoredDomain.id)) selectedDomain = restoredDomain;
+    updateSelectionUI();
+  } catch {
+    status.textContent = "A saved draft could not be restored. Your current entries remain available.";
+    status.dataset.kind = "error";
+  }
+}
+
+function setStatus(message, kind = "info") {
+  status.textContent = message;
+  status.dataset.kind = kind;
+}
+
+function setPendingRegistration(registrationId) {
+  if (!registrationId) return;
+  pendingPaymentRegistrationId = registrationId;
+  try {
+    sessionStorage.setItem(pendingRegistrationKey, registrationId);
+  } catch {
+    setStatus(`Registration ${registrationId} is saved. Keep this page open so you can finish or recover it.`, "error");
+  }
+  formDomainInput.disabled = true;
+  app.querySelectorAll('input[name="plan"], [data-select-domain], [data-select-plan]').forEach((control) => {
+    control.disabled = true;
+  });
+  form.querySelector("[data-submit-button]").disabled = true;
+  form.querySelector("[data-submit-button]").textContent = "Registration saved · use options below";
+  recoveryActions.hidden = true;
+}
+
+function showRecoveryActions(registrationId) {
+  if (registrationId) setPendingRegistration(registrationId);
+  if (pendingPaymentRegistrationId) {
+    const paymentRequired = selectedPlan?.pricePaise > 0;
+    app.querySelector("[data-retry-payment]").hidden = !paymentRequired;
+    app.querySelector("[data-check-payment]").hidden = !paymentRequired;
+    recoveryActions.hidden = false;
+  }
+}
+
+function renderConfirmation(result, fields) {
+  const registration = result.registration || result;
+  app.querySelector("[data-confirmation-name]").textContent = fields.fullName;
+  app.querySelector("[data-confirmation-id]").textContent = registration.registrationId;
+  app.querySelector("[data-confirmation-category]").textContent = category.name;
+  app.querySelector("[data-confirmation-domain]").textContent = selectedDomain?.name || fields.domain;
+  app.querySelector("[data-confirmation-plan]").textContent = selectedPlan.name;
+  app.querySelector("[data-confirmation-duration]").textContent = formatDuration(selectedPlan.weeks);
+  app.querySelector("[data-confirmation-dates]").textContent = `${fields.startDate} – ${fields.endDate}`;
+  app.querySelector("[data-confirmation-payment]").textContent = selectedPlan.pricePaise === 0
+    ? "Not required"
+    : "Paid · verified by the payment service";
+  app.querySelector("[data-confirmation-next-steps]").textContent = selectedPlan.pricePaise === 0
+    ? "Your registration is saved. View My Internships for project requirements and next steps."
+    : selectedPlan.instantPdfIncluded
+      ? "Payment is verified. Your enrollment confirmation PDF is separate from the completion certificate, which is earned after project evaluation."
+      : "Payment is verified. View My Internships for project requirements and next steps.";
+  form.hidden = true;
+  app.querySelector("[data-enrollment-confirmation]").hidden = false;
+  recoveryActions.hidden = true;
+  pendingPaymentRegistrationId = "";
+  try {
+    sessionStorage.removeItem(pendingRegistrationKey);
+    sessionStorage.removeItem(`stratosCategoryFormDraft:${categoryId}`);
+  } catch {
+    setStatus("Registration is confirmed. Clear this tab’s saved form data when you finish.", "error");
+  }
+}
 
 function updateEndDate() {
   const startDate = startDateInput.value;
@@ -545,38 +771,173 @@ function updateEndDate() {
 }
 
 startDateInput.addEventListener("change", updateEndDate);
+form.addEventListener("input", saveFormDraft);
+form.addEventListener("change", (event) => {
+  if (event.target === formDomainInput) {
+    selectedDomain = activeDomains.find((item) => item.name.toLowerCase() === formDomainInput.value.trim().toLowerCase()) || null;
+    updateSelectionUI();
+    persistSelection();
+    app.querySelector("#domainStatus").textContent = selectedDomain
+      ? `${selectedDomain.name} selected.`
+      : "Choose a domain from the suggestions.";
+    if (selectedDomain) {
+      activeFilter = "all";
+      showAllDomains = false;
+      app.querySelector("#domainSearch").value = selectedDomain.name;
+      app.querySelectorAll("[data-domain-filter]").forEach((button, index) => {
+        button.setAttribute("aria-pressed", String(index === 0));
+      });
+    }
+    filterDomains();
+  }
+  if (event.target.name === "plan") {
+    selectedPlan = planById(event.target.value);
+    if (selectedPlan) {
+      updateSelectionUI();
+      persistSelection();
+      updateEndDate();
+    }
+  }
+  saveFormDraft();
+});
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = form.querySelector('button[type="submit"]');
-  const status = app.querySelector("#enrollStatus");
-  if (!selectedDomain || !selectedPlan) {
-    status.textContent = "Select a domain and plan before continuing.";
+  if (!selectedDomain) {
+    selectedDomain = activeDomains.find((item) =>
+      item.name.toLowerCase() === formDomainInput.value.trim().toLowerCase()
+    ) || null;
+    if (selectedDomain) updateSelectionUI();
+  }
+  if (!selectedDomain) {
+    setStatus("Select an internship domain from the suggestions or the project cards.", "error");
+    formDomainInput.focus();
     return;
   }
   if (!form.reportValidity() || button.disabled) return;
+  saveFormDraft();
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
-  status.textContent = "Checking secure registration and checkout availability…";
+  recoveryActions.hidden = true;
+  setStatus("Checking secure registration availability…");
+  const fields = Object.fromEntries(new FormData(form));
   try {
     const { enroll } = await import("./category-checkout.js");
-    await enroll({
+    const result = await enroll({
       category,
       domain: selectedDomain,
       plan: selectedPlan,
-      fields: Object.fromEntries(new FormData(form))
-    }, status);
+      fields
+    }, {
+      statusNode: status,
+      onProgress: (message) => setStatus(message),
+      onRegistrationCreated: (registration) => setPendingRegistration(registration.registrationId),
+      onMobileVerificationRequired: () => {
+        app.querySelector("[data-mobile-verification]").hidden = false;
+        app.querySelector("[data-mobile-code]").focus();
+      }
+    });
+    renderConfirmation(result, fields);
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : "Enrollment is unavailable. Please try again later.";
+    setStatus(error instanceof Error ? error.message : "Enrollment is unavailable. Please try again.", "error");
+    if (pendingPaymentRegistrationId) showRecoveryActions();
+  } finally {
+    button.disabled = Boolean(pendingPaymentRegistrationId);
+    button.removeAttribute("aria-busy");
+  }
+});
+
+app.querySelector("[data-confirm-mobile]").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  setStatus("Verifying your mobile number…");
+  try {
+    const { confirmMobileSignIn } = await import("./firebase.js");
+    const user = await confirmMobileSignIn(app.querySelector("[data-mobile-code]").value);
+    if (user.phoneNumber !== `+91${String(form.elements.namedItem("phone").value).replace(/\D/g, "")}`) {
+      throw new Error("The verified mobile number does not match this registration.");
+    }
+    app.querySelector("[data-mobile-verification]").hidden = true;
+    app.querySelector("[data-mobile-code]").value = "";
+    if (pendingPaymentRegistrationId) {
+      showRecoveryActions();
+      setStatus("Mobile verified. Use the payment recovery options to continue your saved registration.", "success");
+      return;
+    }
+    setStatus("Mobile verified. Continuing your saved registration…", "success");
+    form.requestSubmit();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Mobile verification failed. Request a new code.", "error");
   } finally {
     button.disabled = false;
-    button.removeAttribute("aria-busy");
+  }
+});
+
+app.querySelector("[data-resend-mobile]").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { beginMobileSignIn } = await import("./firebase.js");
+    await beginMobileSignIn(form.elements.namedItem("phone").value);
+    setStatus("A new verification code was sent to your mobile.", "success");
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Could not send a new verification code.", "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+app.querySelector("[data-retry-payment]").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (!pendingPaymentRegistrationId || button.disabled) return;
+  button.disabled = true;
+  setStatus(`Retrying payment for registration ${pendingPaymentRegistrationId}…`);
+  try {
+    const { recoverEnrollmentPayment } = await import("./category-checkout.js");
+    const result = await recoverEnrollmentPayment(pendingPaymentRegistrationId, status, form.elements.namedItem("phone").value, () => {
+      app.querySelector("[data-mobile-verification]").hidden = false;
+    });
+    if (result?.confirmed) renderConfirmation(result, Object.fromEntries(new FormData(form)));
+    else setStatus(result?.message || "Payment remains unverified. Check the status before trying again.", "error");
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Payment retry is unavailable. Your registration is preserved.", "error");
+    showRecoveryActions();
+  } finally {
+    button.disabled = false;
+  }
+});
+
+app.querySelector("[data-check-payment]").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (!pendingPaymentRegistrationId || button.disabled) return;
+  button.disabled = true;
+  setStatus(`Checking payment status for ${pendingPaymentRegistrationId}…`);
+  try {
+    const { checkEnrollmentPayment } = await import("./category-checkout.js");
+    const result = await checkEnrollmentPayment(pendingPaymentRegistrationId, form.elements.namedItem("phone").value, () => {
+      app.querySelector("[data-mobile-verification]").hidden = false;
+    });
+    if (result.confirmed) {
+      renderConfirmation(result, Object.fromEntries(new FormData(form)));
+    } else {
+      setStatus(result.message || "Payment is not verified yet. Do not retry while verification is pending.", "error");
+      showRecoveryActions();
+    }
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Could not check payment status.", "error");
+    showRecoveryActions();
+  } finally {
+    button.disabled = false;
   }
 });
 
 filterDomains();
 startCountAnimations();
 restoreSelection();
+restoreFormDraft();
 updateEndDate();
-if (window.location.hash === "#application" && selectedDomain && selectedPlan) {
+updateSelectionUI();
+if (pendingPaymentRegistrationId) showRecoveryActions();
+if (window.location.hash === "#application") {
   app.querySelector("#application").scrollIntoView({ block: "start" });
 }
