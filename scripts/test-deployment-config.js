@@ -92,6 +92,25 @@ for (const path of ["sign-in.html", "my-internships.html", "my-internships-detai
 const version = JSON.parse(await readFile(join(output, "version.json"), "utf8"));
 assert.match(version.commit, /^[a-f0-9]{7,64}$/i);
 assert.match(version.buildId, new RegExp(`${version.commit.slice(0, 7)}$`));
+for (const path of [
+  "short-term-internships/index.html",
+  "long-term-internships/index.html",
+  "summer-internships/index.html"
+]) {
+  const html = await readFile(join(output, path), "utf8");
+  assert.match(html, /data-release-version="DP 1"/, `${path} must show the DP 1 deployment marker`);
+  assert.match(html, /href="\/category-pages\.css\?v=dp1"/, `${path} must load versioned category CSS`);
+  assert.match(html, /src="\/js\/category-page\.js\?v=dp1"/, `${path} must load versioned category JavaScript`);
+}
+const categoryPage = await readFile(join(output, "js/category-page.js"), "utf8");
+assert.match(categoryPage, /data-release-version="DP 1">Deployment check · DP 1/);
+assert.match(categoryPage, /from "\.\/internship-catalog\.js\?v=dp1"/);
+assert.match(categoryPage, /import\("\.\/category-checkout\.js\?v=dp1"\)/);
+assert.match(categoryPage, /import\("\.\/firebase\.js\?v=dp1"\)/);
+const categoryCheckout = await readFile(join(output, "js/category-checkout.js"), "utf8");
+assert.match(categoryCheckout, /from "\.\/category-enrollment\.js\?v=dp1"/);
+assert.match(categoryCheckout, /from "\.\/internship-catalog\.js\?v=dp1"/);
+assert.match(categoryCheckout, /import\("\.\/firebase\.js\?v=dp1"\)/);
 await access(join(root, "functions", "_middleware.js"));
 
 console.log(`Pages deployment manifest checks passed (${requiredFiles.length} required files, ${redirects.length} routes).`);

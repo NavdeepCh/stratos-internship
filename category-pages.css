@@ -701,6 +701,19 @@ body.modal-open { overflow: hidden; }
   padding: .8rem .35rem 1rem;
   overflow: visible;
 }
+.release-version-tag {
+  display: inline-flex;
+  margin: 0 0 .45rem;
+  padding: .25rem .55rem;
+  border: 1px solid color-mix(in srgb, var(--category-accent) 38%, white);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--category-accent) 10%, white);
+  color: var(--category-accent);
+  font-size: .62rem;
+  font-weight: 900;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
 .registration-first .category-intro::after { display: none; }
 .registration-first .category-intro h1 { font-size: clamp(2rem, 3.2vw, 3rem); }
 .registration-first .category-intro .hero-description { max-width: 680px; margin-top: .65rem; }

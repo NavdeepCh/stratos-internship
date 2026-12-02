@@ -1,4 +1,4 @@
-import { getInternshipCategory } from "./internship-catalog.js";
+import { getInternshipCategory } from "./internship-catalog.js?v=dp1";
 
 const categoryId = document.body.dataset.categoryId;
 const category = getInternshipCategory(categoryId);
@@ -214,6 +214,7 @@ app.innerHTML = `
   <main>
     <section class="hero">
       <div class="hero-content">
+        <p class="release-version-tag" data-release-version="DP 1">Deployment check · DP 1</p>
         <p class="eyebrow">${escapeHtml(category.name)} · VIRTUAL PROGRAM</p>
         <h1><span>${headings[categoryId][0]}</span><em>${headings[categoryId][1]}</em></h1>
         <p class="hero-description">${escapeHtml(category.description)} Explore domains and compare plans before choosing a project.</p>
@@ -822,7 +823,7 @@ form.addEventListener("submit", async (event) => {
   setStatus("Checking secure registration availability…");
   const fields = Object.fromEntries(new FormData(form));
   try {
-    const { enroll } = await import("./category-checkout.js");
+    const { enroll } = await import("./category-checkout.js?v=dp1");
     const result = await enroll({
       category,
       domain: selectedDomain,
@@ -852,7 +853,7 @@ app.querySelector("[data-confirm-mobile]").addEventListener("click", async (even
   button.disabled = true;
   setStatus("Verifying your mobile number…");
   try {
-    const { confirmMobileSignIn } = await import("./firebase.js");
+    const { confirmMobileSignIn } = await import("./firebase.js?v=dp1");
     const user = await confirmMobileSignIn(app.querySelector("[data-mobile-code]").value);
     if (user.phoneNumber !== `+91${String(form.elements.namedItem("phone").value).replace(/\D/g, "")}`) {
       throw new Error("The verified mobile number does not match this registration.");
@@ -877,7 +878,7 @@ app.querySelector("[data-resend-mobile]").addEventListener("click", async (event
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    const { beginMobileSignIn } = await import("./firebase.js");
+    const { beginMobileSignIn } = await import("./firebase.js?v=dp1");
     await beginMobileSignIn(form.elements.namedItem("phone").value);
     setStatus("A new verification code was sent to your mobile.", "success");
   } catch (error) {
@@ -893,7 +894,7 @@ app.querySelector("[data-retry-payment]").addEventListener("click", async (event
   button.disabled = true;
   setStatus(`Retrying payment for registration ${pendingPaymentRegistrationId}…`);
   try {
-    const { recoverEnrollmentPayment } = await import("./category-checkout.js");
+    const { recoverEnrollmentPayment } = await import("./category-checkout.js?v=dp1");
     const result = await recoverEnrollmentPayment(pendingPaymentRegistrationId, status, form.elements.namedItem("phone").value, () => {
       app.querySelector("[data-mobile-verification]").hidden = false;
     });
@@ -913,7 +914,7 @@ app.querySelector("[data-check-payment]").addEventListener("click", async (event
   button.disabled = true;
   setStatus(`Checking payment status for ${pendingPaymentRegistrationId}…`);
   try {
-    const { checkEnrollmentPayment } = await import("./category-checkout.js");
+    const { checkEnrollmentPayment } = await import("./category-checkout.js?v=dp1");
     const result = await checkEnrollmentPayment(pendingPaymentRegistrationId, form.elements.namedItem("phone").value, () => {
       app.querySelector("[data-mobile-verification]").hidden = false;
     });
