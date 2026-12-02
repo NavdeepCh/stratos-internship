@@ -15,7 +15,7 @@
   </header>
   <main class="portal-main">
     <div class="page-heading">
-      <div><p class="eyebrow">AUTHORIZED STAFF ONLY</p><h1>Registration overview</h1><p>Read-only dashboard. Metrics are computed from records allowed by the deployed Firestore rules.</p></div>
+      <div><p class="eyebrow">AUTHORIZED STAFF ONLY</p><h1>Registration overview</h1><p>Read-only dashboard. Private records and aggregate metrics come from server-authorized admin APIs.</p></div>
       <div class="admin-actions"><button id="refreshRecords" type="button">Refresh</button><button id="exportCsv" type="button" disabled>Export filtered CSV</button></div>
     </div>
     <p id="adminStatus" class="portal-notice" role="status" aria-live="polite">Checking administrator authorization…</p>
@@ -25,6 +25,8 @@
       <article><span>Free enrollments</span><strong id="metricFree">—</strong></article>
       <article><span>Paid enrollments</span><strong id="metricPaid">—</strong></article>
       <article><span>Pending payments</span><strong id="metricPending">—</strong></article>
+      <article><span>Failed payments</span><strong id="metricFailed">—</strong></article>
+      <article><span>Refunded payments</span><strong id="metricRefunded">—</strong></article>
       <article><span>Verified revenue</span><strong id="metricRevenue">—</strong></article>
     </section>
     <section class="admin-breakdowns" aria-label="Registration breakdowns">
@@ -34,19 +36,29 @@
       <article><h2>Student category combinations</h2><div id="combinationBreakdown"></div></article>
       <article><h2>Project / submission status</h2><div id="projectBreakdown"></div></article>
       <article><h2>Certificate status</h2><div id="certificateBreakdown"></div></article>
+      <article><h2>Notification status</h2><div id="notificationBreakdown"></div></article>
     </section>
     <section class="admin-records">
       <div class="section-title"><div><p class="eyebrow">REGISTRATION RECORDS</p><h2>Student enrollments</h2></div><p id="recordCount">No records loaded</p></div>
       <div class="admin-filters">
         <label>Search<input id="search" type="search" placeholder="Registration ID, name, email, domain" autocomplete="off"></label>
         <label>Category<select id="categoryFilter"><option value="">All categories</option><option value="instant">Instant</option><option value="short-term">Short-Term</option><option value="long-term">Long-Term</option><option value="summer">Summer</option></select></label>
-        <label>Payment<select id="paymentFilter"><option value="">All payment states</option><option>Paid</option><option>Pending</option><option>Not Required</option><option>Failed</option><option>Cancelled</option></select></label>
+        <label>Payment<select id="paymentFilter"><option value="">All payment states</option><option>Paid</option><option>Pending</option><option>Not Required</option><option>Failed</option><option>Cancelled</option><option>Refunded</option></select></label>
         <label>Project<select id="projectFilter"><option value="">All project states</option><option>Not Started</option><option>Submitted</option><option>In Review</option><option>Approved</option><option>Rejected</option></select></label>
         <label>Certificate<select id="certificateFilter"><option value="">All certificate states</option><option>Not Eligible</option><option>Pending</option><option>Issued</option><option>Revoked</option></select></label>
       </div>
       <div class="admin-table-scroll">
         <table class="admin-table">
-          <thead><tr><th>Registration</th><th>Student</th><th>Category / domain</th><th>Package</th><th>Payment</th><th>Project</th><th>Certificate</th><th></th></tr></thead>
+          <thead><tr>
+            <th><button type="button" data-sort="registrationId">Registration</button></th>
+            <th><button type="button" data-sort="student">Student</button></th>
+            <th><button type="button" data-sort="domain">Category / domain</button></th>
+            <th><button type="button" data-sort="plan">Package</button></th>
+            <th><button type="button" data-sort="payment">Payment</button></th>
+            <th><button type="button" data-sort="project">Project</button></th>
+            <th><button type="button" data-sort="certificate">Certificate</button></th>
+            <th></th>
+          </tr></thead>
           <tbody id="records"><tr><td colspan="8">No authorized records loaded.</td></tr></tbody>
         </table>
       </div>

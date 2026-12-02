@@ -5,13 +5,14 @@ import {
   savePendingRegistration
 } from "./category-enrollment.js?v=dp1";
 import { getInternshipCategory, getInternshipPlan } from "./internship-catalog.js?v=dp1";
+import { apiRequest } from "./student-api.js?v=dp1";
 
 const REGISTRATION_API = "https://stratos-register.stratos-global.workers.dev";
 const PAYMENT_API = "https://stratos-payment.stratos-global.workers.dev";
-const NOTIFICATION_API = "https://stratos-email-notifications.stratos-global.workers.dev";
 const PRODUCTION_HOSTNAME = "internships.stratosglobal.tech";
 const REGISTRATION_ID_PATTERN = /^SGE-\d{2}-INT-\d{6}$/;
 const CATEGORY_IDS = ["short-term", "long-term", "summer"];
+const PUBLIC_ENROLLMENT_ID = "public-enrollment";
 let razorpayScriptPromise;
 
 function localTestServices() {
@@ -19,7 +20,6 @@ function localTestServices() {
   const services = window.__STRATOS_CATEGORY_SERVICES__;
   return isLocalHost && window.__STRATOS_TEST_MODE__ === true
     && typeof services?.request === "function"
-    && typeof services?.getCurrentStudent === "function"
     ? services
     : null;
 }
@@ -42,31 +42,6 @@ function validRazorpayKeyId(keyId) {
 function messageFromResult(result, fallback) {
   const message = result?.message || result?.error;
   return typeof message === "string" && message.length <= 240 ? message : fallback;
-}
-
-async function requestRegistrationNotification(registrationId, user, event) {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 5000);
-  try {
-    const response = await fetch(`${NOTIFICATION_API}/registration-notification`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${await user.getIdToken()}`
-      },
-      body: JSON.stringify({ orderId: registrationId, event }),
-      cache: "no-store",
-      signal: controller.signal
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !["accepted", "already_processed"].includes(result.status)) {
-      console.warn("Registration is saved, but its email notification was not accepted.", response.status);
-    }
-  } catch (error) {
-    console.warn("Registration is saved, but its email notification could not be confirmed.", error?.name || "network error");
-  } finally {
-    window.clearTimeout(timeout);
-  }
 }
 
 async function request(base, path, { body, token, signal } = {}) {
@@ -107,6 +82,14 @@ async function request(base, path, { body, token, signal } = {}) {
   }
 }
 
+async function requestStudentRegistration(path, body) {
+  const mockServices = localTestServices();
+  if (mockServices) {
+    return mockServices.request({ base: REGISTRATION_API, path: `/${path}`, body });
+  }
+  return apiRequest(`student/${path}`, { method: "POST", body });
+}
+
 function supportsCategory(capability, categoryId) {
   return capability?.schemaVersion === 2
     && Array.isArray(capability.categories)
@@ -121,58 +104,25 @@ function validateCapabilities(registration, payment, category, domain, plan) {
     || !Array.isArray(registration.activeDomains?.[categoryId])
     || !registration.activeDomains[categoryId].includes(domain.id)
     || registration.plans?.[planId] !== plan.pricePaise) {
-    throw new Error("This domain or plan is not currently enabled by the secure registration service.");
+    throw new Error("This domain or package is temporarily unavailable. Please choose another option or try again later.");
   }
   const certificatePlans = registration.features?.completionCertificate?.[categoryId];
   if (!Array.isArray(certificatePlans) || !certificatePlans.includes(planId)) {
-    throw new Error("Completion certificate delivery is not configured for this plan yet.");
+    throw new Error("Certificate delivery for this package is temporarily unavailable. Please try again later.");
   }
   if (plan.instantPdfIncluded) {
     const enrollmentPdfPlans = registration.features?.enrollmentPdf?.[categoryId];
     if (!Array.isArray(enrollmentPdfPlans) || !enrollmentPdfPlans.includes(planId)) {
-      throw new Error("The premium enrollment confirmation document is not configured for this plan yet.");
+      throw new Error("Premium enrollment documents are temporarily unavailable. Please try again later.");
     }
   }
   if (plan.pricePaise > 0) {
     if (!supportsCategory(payment, categoryId)
       || payment.categoryCheckout !== true
       || payment.plans?.[planId] !== plan.pricePaise) {
-      throw new Error("Secure payment checkout is not enabled for this plan.");
+      throw new Error("Secure checkout for this package is temporarily unavailable. Please try again later.");
     }
   }
-}
-
-async function getCurrentStudent(email, phone = "", onMobileVerificationRequired) {
-  const mockServices = localTestServices();
-  if (mockServices?.getCurrentStudent) {
-    return mockServices.getCurrentStudent(email);
-  }
-  const { auth } = await import("./firebase.js?v=dp1");
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user || user.isAnonymous) {
-    const { beginMobileSignIn } = await import("./firebase.js?v=dp1");
-    await beginMobileSignIn(phone);
-    onMobileVerificationRequired?.();
-    throw new Error("A secure verification code was sent to your mobile. Enter it below to continue.");
-  }
-  const phoneDigits = String(phone ?? "").replace(/\D/g, "");
-  const verifiedPhoneMatches = /^\d{10}$/.test(phoneDigits)
-    && user.phoneNumber === `+91${phoneDigits}`;
-  if (verifiedPhoneMatches) return user;
-  if (!user.emailVerified || (email && user.email?.trim().toLowerCase() !== email.trim().toLowerCase())) {
-    if (!phoneDigits || user.phoneNumber) {
-      throw new Error("Use the verified mobile number for this account, or sign in with its verified email.");
-    }
-    const { beginMobileSignIn } = await import("./firebase.js?v=dp1");
-    await beginMobileSignIn(phone);
-    onMobileVerificationRequired?.();
-    throw new Error("A secure verification code was sent to your mobile. Enter it below to continue.");
-  }
-  if (email && user.email?.trim().toLowerCase() !== email.trim().toLowerCase()) {
-    throw new Error("Use the email address verified on your Stratos account.");
-  }
-  return user;
 }
 
 async function loadRazorpay() {
@@ -225,10 +175,10 @@ async function getVerifiedPaymentStatus(registrationId, checkoutToken, expectedA
   return { confirmed: false, pending, response: result };
 }
 
-async function openCheckout({ registrationId, checkoutToken, plan, order, user }) {
+async function openCheckout({ registrationId, checkoutToken, plan, order, email }) {
   const mockServices = localTestServices();
   if (mockServices?.openCheckout) {
-    const response = await mockServices.openCheckout({ registrationId, checkoutToken, plan, order, user });
+    const response = await mockServices.openCheckout({ registrationId, checkoutToken, plan, order, email });
     const verified = await request(PAYMENT_API, "/verify-payment", {
       body: {
         registrationId,
@@ -264,7 +214,7 @@ async function openCheckout({ registrationId, checkoutToken, plan, order, user }
       currency: order.currency,
       name: "Stratos Global Education",
       description: `${plan.name} internship enrollment`,
-      prefill: { email: user.email || "" },
+      prefill: { email: email || "" },
       theme: { color: "#4d8060" },
       handler: async (response) => {
         verifying = true;
@@ -311,8 +261,7 @@ export async function enroll({ category, domain, plan, fields }, options = {}) {
   };
   if (!statusNode) throw new Error("Enrollment status display is unavailable.");
   assertCheckoutEnvironment();
-  const user = await getCurrentStudent(String(fields.email || ""), String(fields.phone || ""), options.onMobileVerificationRequired);
-  const { key: requestKey, requestId } = getOrCreateRequestId(user.uid, {
+  const { key: requestKey, requestId } = getOrCreateRequestId(PUBLIC_ENROLLMENT_ID, {
     categoryId: category.id,
     domainId: domain.id,
     planId: plan.id,
@@ -325,10 +274,7 @@ export async function enroll({ category, domain, plan, fields }, options = {}) {
   ]);
   validateCapabilities(registrationCapabilities, paymentCapabilities, category, domain, plan);
 
-  const registration = await request(REGISTRATION_API, "/register-category", {
-    body: payload,
-    token: await user.getIdToken()
-  });
+  const registration = await requestStudentRegistration("register-category", payload);
   if (!REGISTRATION_ID_PATTERN.test(registration.registrationId || "")
     || registration.categoryId !== category.id
     || registration.domainId !== domain.id
@@ -337,7 +283,6 @@ export async function enroll({ category, domain, plan, fields }, options = {}) {
     throw new Error("The registration response did not match your selected category, domain, plan, and price.");
   }
   options.onRegistrationCreated?.(registration);
-  await requestRegistrationNotification(registration.registrationId, user, "registration");
 
   if (plan.pricePaise === 0) {
     if (registration.paymentRequired !== false
@@ -345,21 +290,20 @@ export async function enroll({ category, domain, plan, fields }, options = {}) {
       || registration.registrationStatus !== "Confirmed") {
       throw new Error("Free enrollment is awaiting confirmation. No payment was started.");
     }
-    clearPendingRegistration(user.uid, requestKey, registration.registrationId);
+    clearPendingRegistration(PUBLIC_ENROLLMENT_ID, requestKey, registration.registrationId);
     return { registration, confirmed: true, paymentStatus: "Not Required" };
   }
 
   if (typeof registration.checkoutToken !== "string" || registration.checkoutToken.length < 20) {
     throw new Error("A secure, registration-scoped checkout token was not returned. No payment was started.");
   }
-  savePendingRegistration(user.uid, requestKey, registration);
+  savePendingRegistration(PUBLIC_ENROLLMENT_ID, requestKey, registration);
 
   const paymentStatus = registrationWasPaid(registration, plan.pricePaise)
     ? { confirmed: true, pending: false }
     : await getVerifiedPaymentStatus(registration.registrationId, registration.checkoutToken, plan.pricePaise);
   if (paymentStatus.confirmed) {
-    clearPendingRegistration(user.uid, requestKey, registration.registrationId);
-    await requestRegistrationNotification(registration.registrationId, user, "payment");
+    clearPendingRegistration(PUBLIC_ENROLLMENT_ID, requestKey, registration.registrationId);
     return { registration, confirmed: true, paymentStatus: "Paid" };
   }
   if (paymentStatus.pending) {
@@ -389,10 +333,9 @@ export async function enroll({ category, domain, plan, fields }, options = {}) {
     checkoutToken: registration.checkoutToken,
     plan,
     order,
-    user
+    email: fields.email
   });
-  clearPendingRegistration(user.uid, requestKey, registration.registrationId);
-  await requestRegistrationNotification(registration.registrationId, user, "payment");
+  clearPendingRegistration(PUBLIC_ENROLLMENT_ID, requestKey, registration.registrationId);
   return {
     registration: {
       ...registration,
@@ -406,23 +349,18 @@ export async function enroll({ category, domain, plan, fields }, options = {}) {
   };
 }
 
-export async function recoverEnrollmentPayment(registrationId, statusNode, phone = "", onMobileVerificationRequired) {
+export async function recoverEnrollmentPayment(registrationId, statusNode) {
   assertCheckoutEnvironment();
   if (!REGISTRATION_ID_PATTERN.test(registrationId || "")) {
     throw new Error("The registration ID is invalid.");
   }
-  const user = await getCurrentStudent("", phone, onMobileVerificationRequired);
-  const registration = await request(REGISTRATION_API, "/recover-category-registration", {
-    body: { registrationId },
-    token: await user.getIdToken()
-  });
+  const registration = await requestStudentRegistration("recover-category-registration", { registrationId });
   if (registration.registrationId !== registrationId
     || !CATEGORY_IDS.includes(registration.categoryId)
     || typeof registration.checkoutToken !== "string"
     || registration.checkoutToken.length < 20) {
     throw new Error("The registration service could not authorize payment recovery for this account.");
   }
-  await requestRegistrationNotification(registrationId, user, "registration");
   const category = getInternshipCategory(registration.categoryId);
   const domain = category?.domains.find((item) => item.id === registration.domainId);
   const plan = getInternshipPlan(registration.categoryId, registration.planId);
@@ -439,7 +377,6 @@ export async function recoverEnrollmentPayment(registrationId, statusNode, phone
   validateCapabilities(registrationCapabilities, paymentCapabilities, category, domain, plan);
   const currentStatus = await getVerifiedPaymentStatus(registrationId, registration.checkoutToken, plan.pricePaise);
   if (currentStatus.confirmed) {
-    await requestRegistrationNotification(registrationId, user, "payment");
     return { registration, confirmed: true, paymentStatus: "Paid" };
   }
   if (currentStatus.pending) {
@@ -462,9 +399,8 @@ export async function recoverEnrollmentPayment(registrationId, statusNode, phone
     checkoutToken: registration.checkoutToken,
     plan,
     order,
-    user
+    email: registration.email
   });
-  await requestRegistrationNotification(registrationId, user, "payment");
   return {
     registration: {
       ...registration,
@@ -478,16 +414,12 @@ export async function recoverEnrollmentPayment(registrationId, statusNode, phone
   };
 }
 
-export async function checkEnrollmentPayment(registrationId, phone = "", onMobileVerificationRequired) {
+export async function checkEnrollmentPayment(registrationId) {
   assertCheckoutEnvironment();
   if (!REGISTRATION_ID_PATTERN.test(registrationId || "")) {
     throw new Error("The registration ID is invalid.");
   }
-  const user = await getCurrentStudent("", phone, onMobileVerificationRequired);
-  const registration = await request(REGISTRATION_API, "/recover-category-registration", {
-    body: { registrationId },
-    token: await user.getIdToken()
-  });
+  const registration = await requestStudentRegistration("recover-category-registration", { registrationId });
   if (registration.registrationId !== registrationId
     || !CATEGORY_IDS.includes(registration.categoryId)
     || typeof registration.checkoutToken !== "string"

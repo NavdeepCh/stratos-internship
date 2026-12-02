@@ -13,6 +13,8 @@ The site keeps the existing Instant Internship experience separate from the Shor
 
 Account, administration and draft policy routes are reachable but intentionally `noindex`. Preview hosts receive `X-Robots-Tag: noindex, nofollow`; live checkout is restricted to `internships.stratosglobal.tech`.
 
+The student access page is mobile-number-first and has no OTP, password, email-link, or mandatory Google sign-in. Student and admin records are read through same-origin Pages Functions and require backend-authorized sessions; phone numbers alone never authorize private record access. New category registration forms remain available without signing in.
+
 ## Build and tests
 
 ```powershell
@@ -21,14 +23,14 @@ npm run build:pages
 node scripts/test-deployment-config.js
 ```
 
-`npm run build:pages` is the Cloudflare Pages build command. It writes the allowlisted static site to `dist`, creates `version.json` using the Pages commit SHA when available, excludes local secrets and development files, and leaves `functions/` at the repository root for Pages Function discovery. Run `npm run dev` for a Wrangler Pages preview after local development configuration has been reviewed.
+`npm run build:pages` is the Cloudflare Pages build command. It writes the allowlisted static site to `dist`, uses the Pages or Git commit SHA when available, and otherwise creates a deterministic source-fingerprint build ID with `"commit": null`. It excludes local secrets and development files and leaves `functions/` at the repository root for Pages Function discovery. The build works from a Git clone and a downloaded ZIP without `.git`. Run `npm run dev` for a Wrangler Pages preview after local development configuration has been reviewed.
 
 See [`FINAL_DEPLOYMENT_GUIDE.md`](FINAL_DEPLOYMENT_GUIDE.md) for Cloudflare Pages settings, manual backend dependencies and owner actions.
 
 ## Enrollment and production readiness
 
-New-category checkout is deliberately disabled until the registration and payment Workers return the schema-v2 capabilities and enforce the documented registration, price, ownership, idempotency and payment-verification contracts. Only 20 reviewed project domains per category are selectable; other catalog entries remain disabled pending operational review.
+Short-Term, Long-Term and Summer registration interfaces are available and use the shared catalog, including 60, 59 and 62 selectable domain projects respectively. Checkout calls remain fail-closed: the registration and payment Workers must advertise the selected domain and plan and validate ownership, exact paise pricing, idempotency and payment verification. Frontend availability is not evidence that a backend operation has succeeded.
 
 The existing Instant Internship checkout remains a separate integration with its current ₹1 (100 paise) live charge. Do not reuse that amount for new categories. No Workers, production Firebase records or credentials are deployed or changed by the Pages build.
 
-The production Firestore rules do not currently grant the student and admin reads required for category orders. `firestore.proposed.rules` is a review-only proposal, not a deployed ruleset. Student/admin access, admin custom claims, approved legal terms and support details, category registration/payment APIs, email delivery, project submission and document generation all need owner/backend activation before claiming live readiness.
+`firestore.rules` retains legacy email-verification conditions; student and admin pages no longer query private Firestore collections directly. `firestore.proposed.rules` is a review-only deny-all client ruleset and is not deployed. The student-session, admin, registration, payment, notification, project-submission and document contracts—and their deployment status—are documented in [`BACKEND_INTEGRATION_CONTRACT.md`](BACKEND_INTEGRATION_CONTRACT.md). Backend activation and owner approval remain separate from this frontend repository.

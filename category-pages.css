@@ -797,17 +797,6 @@ body.modal-open { overflow: hidden; }
   color: var(--ink);
   font: inherit;
 }
-.phone-field { position: relative; }
-.phone-field .phone-prefix {
-  position: absolute;
-  z-index: 1;
-  bottom: .78rem;
-  left: .72rem;
-  color: var(--muted);
-  font-size: .75rem;
-  font-weight: 700;
-}
-.phone-field input { padding-left: 3rem !important; }
 .form-domain-field { grid-column: 1 / -1; }
 .package-picker { min-width: 0; margin: .7rem 0; padding: 0; border: 0; }
 .package-picker legend { margin-bottom: .4rem; color: #39413b; font-size: .75rem; font-weight: 900; }
@@ -858,12 +847,6 @@ body.modal-open { overflow: hidden; }
 .category-enrollment-form .consent a { color: var(--category-accent); font-weight: 800; }
 .enrollment-submit { width: 100%; min-height: 48px; font-size: .85rem; }
 .form-auth-note { margin: .4rem 0; font-size: .67rem; }
-.mobile-verification-panel { margin: .55rem 0; padding: .7rem; border: 1px solid var(--line); border-radius: .65rem; background: #f7f8f4; }
-.mobile-verification-panel p { margin: 0 0 .45rem; color: var(--muted); font-size: .7rem; line-height: 1.45; }
-.mobile-verification-panel label { display: grid; gap: .3rem; font-size: .7rem; font-weight: 800; }
-.mobile-verification-panel > div { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
-.mobile-verification-panel .button { min-height: 40px; padding: .55rem .75rem; font-size: .68rem; }
-.phone-auth-recaptcha { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 .enrollment-status { min-height: 0; margin: .45rem 0 0; padding: 0; color: var(--muted); font-size: .75rem; line-height: 1.5; }
 .enrollment-status:empty { display: none; }
 .enrollment-status[data-kind="error"] { padding: .6rem; border-radius: .5rem; background: #fff0ed; color: #8c241a; }

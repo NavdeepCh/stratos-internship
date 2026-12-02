@@ -4,106 +4,82 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
-  <title>Student Sign In | Stratos Virtual Internships</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@700;800;900&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#f5f5f0">
+  <title>My Internships | Stratos Virtual Internships</title>
   <style>
-    :root { --ink:#171b19; --muted:#6b716c; --green:#c9f36a; --paper:#f5f5f0; --line:#d9ddd5; }
-    body { margin:0; font-family:"DM Sans",sans-serif; color:var(--ink); background:var(--paper); }
-    h1,h2,h3 { font-family:"Manrope",sans-serif; letter-spacing:-.04em; }
+    :root { color-scheme: light; --ink:#171b19; --muted:#6b716c; --green:#c9f36a; --paper:#f5f5f0; --line:#d9ddd5; }
+    * { box-sizing:border-box; }
+    body { min-height:100vh; margin:0; display:grid; place-items:center; padding:24px; color:var(--ink); background:var(--paper); font-family:Arial,sans-serif; }
+    main { width:min(100%, 440px); padding:clamp(24px, 6vw, 40px); border:1px solid var(--line); border-radius:24px; background:#fff; box-shadow:0 20px 70px #171b1914; }
+    .brand { display:flex; align-items:center; gap:12px; margin-bottom:32px; color:inherit; text-decoration:none; }
+    .brand img { width:48px; height:48px; border-radius:12px; }
+    .brand strong { font-size:15px; letter-spacing:.06em; }
+    .brand small { display:block; margin-top:3px; color:var(--muted); font-size:9px; letter-spacing:.18em; }
+    h1 { margin:0 0 8px; font-size:clamp(28px, 8vw, 36px); letter-spacing:-.05em; }
+    .intro { margin:0 0 28px; color:var(--muted); font-size:15px; line-height:1.55; }
+    label { display:block; margin-bottom:8px; font-size:13px; font-weight:700; }
+    input { width:100%; min-height:52px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fafbf8; color:var(--ink); font:inherit; font-size:16px; }
+    input:focus { outline:3px solid #c9f36a99; border-color:#708844; }
+    .help { margin:8px 0 18px; color:var(--muted); font-size:12px; line-height:1.5; }
+    button { width:100%; min-height:52px; padding:14px 18px; border:0; border-radius:12px; background:var(--green); color:#1c2418; font:inherit; font-size:13px; font-weight:800; cursor:pointer; }
+    button:disabled { cursor:wait; opacity:.65; }
+    .status { min-height:22px; margin:16px 0 0; color:var(--muted); font-size:13px; line-height:1.5; }
+    .back { display:inline-block; margin-top:20px; color:var(--muted); font-size:13px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto !important; } }
   </style>
-<link rel="icon" sizes="16x16 32x32 48x48" href="/favicon.ico"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"></head>
+  <link rel="icon" sizes="16x16 32x32 48x48" href="/favicon.ico"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+</head>
 <body>
-  <main class="min-h-screen flex items-center justify-center p-4">
-    <section class="w-full max-w-md bg-white border border-[var(--line)] rounded-3xl p-8 shadow-xl">
-      <a href="/" class="flex items-center gap-3 mb-8">
-        <img src="/stratos-logo.svg" alt="" class="w-12 h-12 rounded-xl">
-        <span class="font-black">STRATOS <small class="block text-[9px] tracking-widest text-[var(--muted)]">VIRTUAL INTERNSHIPS</small></span>
-      </a>
-      <h1 class="text-3xl font-black mb-2">Student Sign In</h1>
-      <p class="text-sm text-[var(--muted)] mb-6">Sign in with the mobile number connected to your student account. We verify it before showing private internship records.</p>
-      <form id="mobileSignInForm" class="space-y-4">
-        <label class="block text-xs font-bold">Mobile Number
-          <div class="mt-2 flex gap-2"><span class="p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">+91</span><input id="signInPhone" type="tel" required pattern="[0-9]{10}" maxlength="10" inputmode="numeric" autocomplete="tel-national" class="w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50"></div>
-        </label>
-        <button type="submit" class="w-full bg-[var(--green)] text-[#1c2418] py-3 rounded-xl text-xs font-black uppercase">Send Verification Code</button>
-      </form>
-      <form id="mobileCodeForm" class="hidden mt-4 space-y-3">
-        <label class="block text-xs font-bold">6-digit verification code
-          <input id="signInCode" type="text" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="mt-2 w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">
-        </label>
-        <button type="submit" class="w-full bg-[var(--green)] text-[#1c2418] py-3 rounded-xl text-xs font-black uppercase">Verify and Sign In</button>
-        <button id="resendMobileCode" type="button" class="w-full text-sm font-bold text-[var(--muted)]">Send a new code</button>
-      </form>
-      <div id="phoneAuthRecaptcha" aria-hidden="true" class="absolute h-px w-px overflow-hidden"></div>
-      <details class="mt-6 border-t border-[var(--line)] pt-4">
-        <summary class="cursor-pointer text-sm font-bold">Use a secure email sign-in link instead</summary>
-        <form id="emailSignInForm" class="mt-4 space-y-4">
-          <label class="block text-xs font-bold">Registered Email Address
-            <input id="signInEmail" type="email" autocomplete="email" class="mt-2 w-full p-3 border border-[var(--line)] rounded-xl text-sm bg-slate-50">
-          </label>
-          <button type="submit" class="w-full border border-[var(--line)] py-3 rounded-xl text-xs font-black uppercase">Send Email Sign-In Link</button>
-        </form>
-      </details>
-      <p id="signInStatus" role="status" class="mt-4 text-sm text-[var(--muted)]"></p>
-    </section>
+  <main>
+    <a class="brand" href="/">
+      <img src="/stratos-logo.svg" alt="Stratos">
+      <span><strong>STRATOS</strong><small>VIRTUAL INTERNSHIPS</small></span>
+    </a>
+    <h1>Welcome to Stratos</h1>
+    <p class="intro">Enter your mobile number to continue to My Internships.</p>
+    <form id="studentAccessForm">
+      <label for="mobileNumber">Mobile number</label>
+      <input id="mobileNumber" name="mobile" type="tel" inputmode="tel" autocomplete="tel" maxlength="17" placeholder="+91 | Enter your mobile number" aria-describedby="mobileHelp" required>
+      <p class="help" id="mobileHelp">Enter a valid Indian mobile number with or without the +91 prefix.</p>
+      <button id="continueButton" type="submit">Continue to My Internships</button>
+    </form>
+    <p class="status" id="studentAccessStatus" role="status" aria-live="polite"></p>
+    <a class="back" href="/">Back to Stratos</a>
   </main>
   <script type="module">
-    import { beginMobileSignIn, completePasswordlessSignIn, confirmMobileSignIn, safePostSignInPath, sendPasswordlessLink, waitForAuthState } from "/js/firebase.js";
-    const mobileForm=document.querySelector("#mobileSignInForm");
-    const codeForm=document.querySelector("#mobileCodeForm");
-    const emailForm=document.querySelector("#emailSignInForm");
-    const status=document.querySelector("#signInStatus");
-    const phone=document.querySelector("#signInPhone");
-    const submit=mobileForm.querySelector('button[type="submit"]');
-    const next=safePostSignInPath(new URLSearchParams(window.location.search).get("next"));
-    async function sendCode(button=submit){
-      button.disabled=true;
-      button.setAttribute("aria-busy","true");
-      try{
-        await beginMobileSignIn(phone.value,"phoneAuthRecaptcha");
-        codeForm.classList.remove("hidden");
-        document.querySelector("#signInCode").focus();
-        status.textContent="A secure verification code was sent to your mobile.";
-      }catch(error){status.textContent=error.message||"Mobile verification could not be started.";}
-      finally{button.disabled=false;button.removeAttribute("aria-busy");}
-    }
-    mobileForm.addEventListener("submit",async(event)=>{
-      event.preventDefault();
-      if(submit.disabled)return;
-      await sendCode();
+    import { getStudentSession, requestStudentSession, safePostSignInPath } from "/js/auth.js";
+
+    const form = document.querySelector("#studentAccessForm");
+    const mobile = document.querySelector("#mobileNumber");
+    const button = document.querySelector("#continueButton");
+    const status = document.querySelector("#studentAccessStatus");
+    const next = safePostSignInPath(new URLSearchParams(window.location.search).get("next"));
+
+    getStudentSession().then(() => {
+      window.location.replace(next);
+    }).catch((error) => {
+      if (error.status !== 401) {
+        status.textContent = "Student access is temporarily unavailable. Please try again later.";
+      }
     });
-    document.querySelector("#resendMobileCode").addEventListener("click",()=>sendCode(document.querySelector("#resendMobileCode")));
-    codeForm.addEventListener("submit",async(event)=>{
+
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const button=codeForm.querySelector('button[type="submit"]');
-      if(button.disabled)return;
-      button.disabled=true;
-      status.textContent="Verifying your mobile number…";
-      try{
-        await confirmMobileSignIn(document.querySelector("#signInCode").value);
+      if (button.disabled) return;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      status.textContent = "Connecting securely…";
+      try {
+        await requestStudentSession(mobile.value);
         window.location.replace(next);
-      }catch(error){status.textContent=error.message||"The code could not be verified.";}
-      finally{button.disabled=false;}
-    });
-    emailForm.addEventListener("submit",async(event)=>{
-      event.preventDefault();
-      const email=document.querySelector("#signInEmail").value.trim();
-      if(!email){document.querySelector("#signInEmail").focus();return;}
-      const button=emailForm.querySelector('button[type="submit"]');
-      button.disabled=true;
-      status.textContent="Sending secure email sign-in link…";
-      try{
-        await sendPasswordlessLink(email,next);
-        status.textContent="Check your email and open the sign-in link.";
-      }catch(error){status.textContent=error.message||"Email sign-in link could not be sent.";}
-      finally{button.disabled=false;}
-    });
-    completePasswordlessSignIn().then((user)=>{
-      if(user) window.location.replace(next);
-    }).catch((error)=>{status.textContent=error.message||"Sign-in could not be completed.";});
-    waitForAuthState().then((user)=>{
-      if(user?.emailVerified||user?.phoneNumber) window.location.replace(next);
+      } catch (error) {
+        status.textContent = error.code === "INVALID_MOBILE"
+          ? "Enter a valid Indian mobile number."
+          : "We couldn't access My Internships. Please try again or contact support.";
+      } finally {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+      }
     });
   </script>
 </body>

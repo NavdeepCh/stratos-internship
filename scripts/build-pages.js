@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,6 +45,30 @@ const files = [
 ];
 const directories = ["assets", "js"];
 
+async function sourceFiles(path) {
+  const entry = join(root, path);
+  const details = await stat(entry);
+  if (details.isFile()) return [path];
+  const children = await readdir(entry);
+  const nested = await Promise.all(children.map((child) => sourceFiles(join(path, child))));
+  return nested.flat();
+}
+
+async function sourceFingerprint() {
+  const paths = (await Promise.all([...files, ...directories].map(sourceFiles)))
+    .flat()
+    .map((path) => path.split(sep).join("/"))
+    .sort();
+  const hash = createHash("sha256");
+  for (const path of paths) {
+    hash.update(path);
+    hash.update("\0");
+    hash.update(await readFile(join(root, ...path.split("/"))));
+    hash.update("\0");
+  }
+  return hash.digest("hex");
+}
+
 if (output === root || !output.startsWith(`${root}${sep}`)) {
   throw new Error("Pages output must remain inside the repository's dist directory.");
 }
@@ -67,13 +92,29 @@ for (const path of directories) {
 
 const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const sourceVersion = JSON.parse(await readFile(join(root, "version.json"), "utf8"));
-const commit = process.env.CF_PAGES_COMMIT_SHA
-  || execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const pagesCommit = process.env.CF_PAGES_COMMIT_SHA?.trim();
+if (pagesCommit && !/^[a-f0-9]{7,64}$/i.test(pagesCommit)) {
+  throw new Error("CF_PAGES_COMMIT_SHA must contain a valid Git commit SHA.");
+}
+let commit = pagesCommit || null;
+if (!commit) {
+  try {
+    const gitCommit = execFileSync("git", ["rev-parse", "--verify", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+    if (/^[a-f0-9]{7,64}$/i.test(gitCommit)) commit = gitCommit;
+  } catch {
+    commit = null;
+  }
+}
+const fingerprint = commit ? null : await sourceFingerprint();
 await writeFile(join(output, "version.json"), `${JSON.stringify({
   ...sourceVersion,
   version,
   commit,
-  buildId: `${sourceVersion.build}-${commit.slice(0, 7)}`,
+  buildId: `${sourceVersion.build}-${commit ? commit.slice(0, 7) : fingerprint.slice(0, 12)}`,
   builtAt: new Date().toISOString()
 }, null, 2)}\n`);
 

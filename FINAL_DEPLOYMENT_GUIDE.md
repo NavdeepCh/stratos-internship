@@ -32,7 +32,7 @@ The Pages build has no required secret values. Configure secrets only in their r
 
 | Worker | Required repository-side contract/configuration |
 |---|---|
-| Registration | Implement schema-v2 category capabilities, authenticated registration/recovery, owner-scoped records and `POST /verify-document`; details are in `CATEGORY_CHECKOUT_HANDOFF.md`. |
+| Registration | Implement the student-session and schema-v2 registration/recovery/document contracts in `BACKEND_INTEGRATION_CONTRACT.md`. |
 | Payment | Implement schema-v2 capabilities, order creation and authoritative Razorpay capture/signature/amount verification. Preserve the existing Instant ₹1 flow separately. |
 | Email notification | `GOOGLE_SERVICE_ACCOUNT_JSON`, `BREVO_API_KEY`, `NOTIFY_FROM_EMAIL` (Brevo-verified sender), and `NOTIFY_TO_EMAIL` (administrator recipient). Review and manually deploy `worker.js` if desired. |
 
@@ -41,10 +41,10 @@ Do not add Worker secrets to Pages settings, commit secret values, deploy this s
 ## Owner activation checklist
 
 - Implement and verify the registration/payment Worker contracts; check exact plan amounts in paise and keep Instant at 100 paise.
-- Resolve authorized student access to existing order records through reviewed Firestore rules or a secure read API. `firestore.proposed.rules` is not deployed.
-- Set a verified Firebase `admin: true` custom claim for authorized admins. The dashboard is read-only and requires this claim.
-- Keep category enrollment disabled until the registration and payment Workers advertise the required plan-specific capabilities and pass server-side checks.
-- Add operational briefs, evaluation and support capacity before increasing active domains. The catalog has 60 Short-Term, 59 Long-Term and 62 Summer entries, but only 20 per category are enabled.
+- Provide private student records only after a backend-authorized session; a submitted mobile number is a lookup identifier, not authentication. Keep direct client Firestore reads denied.
+- Require a server-authorized administrator session for private admin data and actions.
+- Keep category storefronts and forms visible; allow checkout only when the backend advertises the exact selected plan and successfully verifies it server-side.
+- The source catalog currently exposes 60 Short-Term, 59 Long-Term and 62 Summer domains. Maintain operational support and project-evaluation capacity for those offerings.
 - Implement document verification/download support. The public verification page reports unavailable until `POST /verify-document` exists.
 - Review legal/support drafts and confirm business details, contacts, payment/refund terms, certificate eligibility and delivery policies.
 - If deploying the notification Worker, configure the four variables above and review its exact-origin CORS and idempotency behavior.

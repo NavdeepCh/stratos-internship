@@ -1,3 +1,5 @@
+import { normalizeIndianMobile } from "./phone-number.js?v=dp1";
+
 const CATEGORY_IDS = new Set(["short-term", "long-term", "summer"]);
 
 function requiredText(value, label, maximum) {
@@ -32,8 +34,8 @@ export function createApplicationPayload({ category, domain, plan, fields, reque
   const fullName = requiredText(fields.fullName, "Full name", 120);
   const email = requiredText(fields.email, "Email address", 254).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
-  const phoneDigits = String(fields.phone ?? "").replace(/\D/g, "");
-  if (!/^\d{10}$/.test(phoneDigits)) throw new Error("Enter a valid 10-digit mobile number.");
+  const phone = normalizeIndianMobile(fields.phone);
+  if (!phone) throw new Error("Enter a valid Indian mobile number.");
   const college = requiredText(fields.college, "College or university", 180);
   const academicBranch = requiredText(fields.academicBranch, "Academic branch", 80);
   const academicYear = requiredText(fields.academicYear, "Academic year", 40);
@@ -57,7 +59,7 @@ export function createApplicationPayload({ category, domain, plan, fields, reque
     planId: plan.id,
     fullName,
     email,
-    phone: `+91${phoneDigits}`,
+    phone,
     college,
     academicBranch,
     academicYear,

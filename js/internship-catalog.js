@@ -275,8 +275,8 @@ function projectBrief(item, categoryId) {
 for (const [id, prefix, prices, weeks] of [["short-term","short",[0,99,299],[2,4,6]],["long-term","long",[0,199,399],[8,12,16]],["summer","summer",[0,149,349],[4,6,8]]]) {
  const c = internshipCatalog[id];
  const basic = ["Practical project and guidelines","Project submission and evaluation","Free digital completion certificate after approval","Unique certificate ID and QR verification","Download through My Internships"];
- c.enrollment.enabled = false;
- c.payment = { currency: "INR", checkoutEnabled: false, ownerApproved: false };
+ c.enrollment.enabled = true;
+ c.payment = { currency: "INR", checkoutEnabled: true };
  c.plans = ["Basic","Professional","Premium"].map((name,i)=>({
   id:`${prefix}-${name.toLowerCase()}`,
   name,
@@ -292,7 +292,7 @@ for (const [id, prefix, prices, weeks] of [["short-term","short",[0,99,299],[2,4
   recommended:i===1,
   recommendationLabel:"Recommended",
   projectScope:["Foundational project","Structured practical project","Advanced project with additional deliverables"][i],
-  benefits:[...basic,...(i>0?["Expanded project scope","Detailed evaluation feedback","Enhanced certificate design"]:[]),...(i===2?["Advanced project","Premium certificate design","Instant enrollment PDF after verified payment (requires document service)"]:[])]
+  benefits:[...basic,...(i>0?["Expanded project scope","Detailed evaluation feedback","Enhanced certificate design"]:[]),...(i===2?["Advanced project","Premium certificate design","Instant enrollment PDF after verified payment"]:[])]
  }));
  c.domains.forEach((d)=>{
   d.branch=branchFor(d.name);

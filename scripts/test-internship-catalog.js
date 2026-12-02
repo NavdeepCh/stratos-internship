@@ -24,6 +24,11 @@ const expectedPlans = {
     ["summer-premium", 34900, 8]
   ]
 };
+const expectedAvailableDomainCounts = {
+  "short-term": 60,
+  "long-term": 59,
+  summer: 62
+};
 
 assert.ok(domainCatalog.length >= 100, "catalog includes the expanded set of unique domains");
 assert.equal(new Set(domainCatalog.map(({ id }) => id)).size, domainCatalog.length, "domain IDs are unique");
@@ -40,11 +45,12 @@ assert.ok(domainCatalog.filter(({ enabled, availabilityStatus }) =>
 for (const [categoryId, plans] of Object.entries(expectedPlans)) {
   const category = getInternshipCategory(categoryId);
   assert.ok(category, `${categoryId} category exists`);
-  assert.ok(getAvailableDomains(categoryId).length >= 36, `${categoryId} has at least 36 active domains`);
+  assert.equal(getAvailableDomains(categoryId).length, expectedAvailableDomainCounts[categoryId],
+    `${categoryId} exposes the complete supported domain catalog`);
   assert.ok(category.domains.length >= 36, `${categoryId} has at least 36 catalogued domains`);
   assert.deepEqual(category.plans.map(({ id, pricePaise, weeks }) => [id, pricePaise, weeks]), plans);
-  assert.equal(category.enrollment.enabled, false, `${categoryId} remains backend-gated`);
-  assert.equal(category.payment.checkoutEnabled, false, `${categoryId} checkout remains backend-gated`);
+  assert.equal(category.enrollment.enabled, true, `${categoryId} enrollment interface remains available`);
+  assert.equal(category.payment.checkoutEnabled, true, `${categoryId} checkout interface remains available`);
   assert.ok(category.plans.every((plan) => plan.certificateIncluded && plan.durationDays === plan.weeks * 7));
   assert.deepEqual(category.plans.map(({ instantPdfIncluded }) => instantPdfIncluded), [false, false, true]);
   assert.ok(category.domains.every((domain) =>
@@ -63,6 +69,15 @@ for (const [categoryId, plans] of Object.entries(expectedPlans)) {
   assert.equal(new Set(category.plans.map(({ id }) => id)).size, 3);
   assert.equal(category.plans.filter(({ recommended }) => recommended).length, 1);
 }
+
+const categoryPageSource = await readFile(new URL("../js/category-page.js", import.meta.url), "utf8");
+assert.doesNotMatch(categoryPageSource, /additional domains are still under review/i,
+  "category pages do not expose internal domain-review status");
+assert.match(categoryPageSource, /startStatsCounters\(app\)/,
+  "category pages use the shared statistics counter");
+const statsCounterSource = await readFile(new URL("../js/stats-counter.js", import.meta.url), "utf8");
+assert.match(statsCounterSource, /prefers-reduced-motion/);
+assert.match(statsCounterSource, /IntersectionObserver/);
 
 const instant = getInternshipCategory("instant");
 assert.equal(instant.payment.currentLiveAmountPaise, 100, "Instant checkout keeps its existing ₹1 charge");

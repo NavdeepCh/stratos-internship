@@ -39,8 +39,13 @@ const requiredFiles = [
   "version.json",
   "js/category-checkout.js",
   "js/category-page.js",
+  "js/auth.js",
   "js/enrollment-service.js",
   "js/internship-catalog.js",
+  "js/phone-number.js",
+  "js/student-api.js",
+  "js/stats-counter.js",
+  "js/portal-shell.js",
   "portal.css"
 ];
 
@@ -90,27 +95,46 @@ for (const path of ["sign-in.html", "my-internships.html", "my-internships-detai
 }
 
 const version = JSON.parse(await readFile(join(output, "version.json"), "utf8"));
-assert.match(version.commit, /^[a-f0-9]{7,64}$/i);
-assert.match(version.buildId, new RegExp(`${version.commit.slice(0, 7)}$`));
+if (version.commit === null) {
+  assert.match(version.buildId, new RegExp(`^${version.build}-[a-f0-9]{12}$`));
+} else {
+  assert.match(version.commit, /^[a-f0-9]{7,64}$/i);
+  assert.match(version.buildId, new RegExp(`${version.commit.slice(0, 7)}$`));
+}
 for (const path of [
   "short-term-internships/index.html",
   "long-term-internships/index.html",
   "summer-internships/index.html"
 ]) {
   const html = await readFile(join(output, path), "utf8");
-  assert.match(html, /data-release-version="DP 1"/, `${path} must show the DP 1 deployment marker`);
+  assert.doesNotMatch(html, /data-release-version|deployment check|DP 1/i, `${path} must not show internal deployment markers`);
   assert.match(html, /href="\/category-pages\.css\?v=dp1"/, `${path} must load versioned category CSS`);
   assert.match(html, /src="\/js\/category-page\.js\?v=dp1"/, `${path} must load versioned category JavaScript`);
 }
 const categoryPage = await readFile(join(output, "js/category-page.js"), "utf8");
-assert.match(categoryPage, /data-release-version="DP 1">Deployment check · DP 1/);
+assert.doesNotMatch(categoryPage, /data-release-version|deployment check|DP 1/i);
+assert.doesNotMatch(categoryPage, /not configured|additional domains are still under review/i);
 assert.match(categoryPage, /from "\.\/internship-catalog\.js\?v=dp1"/);
 assert.match(categoryPage, /import\("\.\/category-checkout\.js\?v=dp1"\)/);
-assert.match(categoryPage, /import\("\.\/firebase\.js\?v=dp1"\)/);
+assert.doesNotMatch(categoryPage, /mobile-verification|one-time-code|firebase\.js/i);
+assert.doesNotMatch(categoryPage, /stratosCategoryFormDraft/);
 const categoryCheckout = await readFile(join(output, "js/category-checkout.js"), "utf8");
 assert.match(categoryCheckout, /from "\.\/category-enrollment\.js\?v=dp1"/);
 assert.match(categoryCheckout, /from "\.\/internship-catalog\.js\?v=dp1"/);
-assert.match(categoryCheckout, /import\("\.\/firebase\.js\?v=dp1"\)/);
+assert.match(categoryCheckout, /requestStudentRegistration\("register-category"/);
+assert.doesNotMatch(categoryCheckout, /firebase\.js|beginMobileSignIn|confirmMobileSignIn/);
+const signIn = await readFile(join(output, "sign-in.html"), "utf8");
+assert.match(signIn, /Welcome to Stratos/);
+assert.match(signIn, /Continue to My Internships/);
+assert.doesNotMatch(signIn, /verification code|one-time-code|email link|password/i);
+const enrollmentService = await readFile(join(output, "js/enrollment-service.js"), "utf8");
+assert.match(enrollmentService, /student\/registrations/);
+assert.doesNotMatch(enrollmentService, /firebase-firestore|collection\(db/);
+const adminDashboard = await readFile(join(output, "js/admin-dashboard.js"), "utf8");
+assert.match(adminDashboard, /admin\/registrations/);
+assert.doesNotMatch(adminDashboard, /firebase-firestore|onAuthStateChanged|emailVerified/);
 await access(join(root, "functions", "_middleware.js"));
+await access(join(root, "functions", "api", "student", "session.js"));
+await access(join(root, "functions", "_shared", "worker-proxy.js"));
 
 console.log(`Pages deployment manifest checks passed (${requiredFiles.length} required files, ${redirects.length} routes).`);

@@ -24,14 +24,14 @@
       <p>This draft describes personal information that may be processed when using the Stratos Global Education internship website. The final privacy policy should identify the data controller and provide a working privacy contact address.</p>
       <h2>Information that may be processed</h2>
       <ul>
-        <li>Account information from Firebase Authentication, such as a verified email address and Firebase user identifier.</li>
+        <li>Contact and session information needed for registration access. A mobile number is used to associate a registration and is not, by itself, proof of identity or authorization.</li>
         <li>Enrollment details submitted by a student, such as name, email, mobile number, college, academic branch and year, selected program, project domain, plan, dates and registration identifier.</li>
         <li>Payment and transaction status for paid plans. Payment credentials are handled by the payment provider; the website may receive transaction identifiers and verification status.</li>
         <li>Project submissions, evaluation status and certificate or enrollment document records where those features are available.</li>
         <li>Technical request and security information needed to operate and protect the website and its services.</li>
       </ul>
       <h2>Services and purposes</h2>
-      <p>The website uses Firebase Authentication and Firestore for account and application features, Cloudflare Pages and Workers for hosting and server-side requests, Razorpay for checkout where enabled, and Brevo for configured email notifications. Information is used to authenticate accounts, process registrations and payments, provide program support, evaluate project submissions, issue eligible documents, send requested service messages, and protect the services.</p>
+      <p>The existing Instant Internship flow uses Firebase services. Student and administrator records are intended to be accessed through authorized backend Workers hosted on Cloudflare. Razorpay may process checkout where enabled, and Brevo may deliver configured service notifications. Information is used to manage registrations and payments, provide program support, evaluate project submissions, issue eligible documents, send requested service messages, and protect the services. A submitted mobile number alone does not authorize access to private records.</p>
       <h2>Sharing, retention and your requests</h2>
       <p>Information may be processed by the service providers listed above to deliver the requested features. The repository does not specify complete retention periods, the final privacy contact, or the process for access, correction and deletion requests. The site owner must publish those details and confirm the applicable legal requirements before treating this draft as complete.</p>
       <h2>Security and changes</h2>
