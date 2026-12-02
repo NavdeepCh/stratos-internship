@@ -3,3 +3,4 @@
  /my-internships /my-internships.html 200
  /my-internships/* /my-internships-detail.html 200
  /instant-internship-certificate /#instant-certificate 302
+ /stratos_global_internship_verification_portal.html /#verification 301

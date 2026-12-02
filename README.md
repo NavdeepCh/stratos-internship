@@ -1,78 +1,57 @@
-# Stratos Student Portal Upgrade
+# Stratos Global Education Internship Platform
 
-## Multi-category preview
+## Public routes
 
-The feature branch provides the four public category routes:
+The site includes the homepage and three project-based category storefronts:
 
 - `/`
 - `/short-term-internships`
 - `/long-term-internships`
 - `/summer-internships`
-- `/instant-internship-certificate`
 
-## Repository status
+## Architecture and enrollment availability
 
-This workspace contains the public homepage and certificate portal, Razorpay Pages Functions, Firebase browser configuration, and a notification Worker. It does not contain the full production category-page source, deployed registration Worker source, Google Form URL, or Firebase admin custom-claim provisioning.
+`js/internship-catalog.js` is the authoritative catalog for available internship domains and new-category plan prices. The Instant Internship checkout remains separate and retains its existing ₹1 live charge; it must not be used to price the other categories.
 
-## Added files
+The category pages call same-origin Cloudflare Pages Functions. Those functions validate request shape and proxy authenticated requests to compatible external Workers; they do not themselves create registrations, verify Razorpay payments, issue documents, or send mail. Category enrollment fails closed until the registration, payment, email and document services report the required capabilities and category submission forms and approved public policy URLs are configured.
 
-- `sign-in.html` - passwordless Firebase email-link sign-in
-- `my-internships.html` - authenticated student dashboard
-- `my-internships-detail.html` - protected enrollment/project detail
-- `admin.html` - noindex admin review shell
-- `js/firebase.js` - Firebase initialization and sign-in helpers
-- `js/auth.js` - authentication guard
-- `js/enrollment-service.js` - student-owned enrollment reads
-- `js/projects.js` - centralized project definitions
-- `js/portal-shell.js` - reusable navbar authentication state
-- `functions/api/admin-action.js` - intentionally blocked until secure custom claims exist
-- `firestore.rules` - client read/update boundaries
-- `firebase.json` - emulator and rule configuration
-- `_redirects` - clean URL routing
+For an interrupted paid checkout, the browser preserves the registration ID. Resuming the same category, domain and plan first checks authoritative payment status, then requests checkout against that existing registration. The payment Worker must verify ownership, reconcile captured payments, and make order recovery idempotent; the browser never treats a checkout callback alone as proof of payment.
 
-## Authentication setup
+The repository does not include the production registration Worker source, Google Form URLs, approved final legal terms/privacy notices, or Firebase Admin custom-claim provisioning. Do not claim new-category enrollment, payment, email or document generation is active until those dependencies are deployed and verified.
 
-Enable Email Link sign-in in Firebase and authorize:
+## Build and local preview
 
-- `https://internships.stratosglobal.tech`
-- `https://stratos-internship.pages.dev`
-- `http://localhost:8788`
-
-Existing anonymous users must be linked through a reviewed backend process. Do not merge accounts solely by email or phone.
-
-## Firestore
-
-The dashboard reads `enrollments/{registrationId}` and requires `studentUid`. Deploy rules:
+Install the repository dependencies once, then run:
 
 ```powershell
-firebase deploy --only firestore:rules
-```
-
-Use Firebase Admin SDK custom claims for administrators. Never use an email allowlist in browser code as authorization.
-
-## Blocked configuration
-
-The following cannot be safely invented from this workspace:
-
-- Real Google Form URL
-- Production registration Worker source
-- Enrollment-to-Firebase UID linkage
-- Full category-page source
-- Firebase Admin custom-claim provisioning
-- Certificate generation credentials and template workflow
-- Google Sheets automation
-
-## Cloudflare Pages
-
-Set server-only variables:
-
-- `RAZORPAY_KEY_ID`
-- `RAZORPAY_KEY_SECRET`
-- `FIREBASE_API_KEY`
-
-Run locally:
-
-```powershell
-npm install
+npm test
+npm run build:pages
 npm run dev
 ```
+
+`build:pages` creates the allowlisted static output in `dist`, includes the Pages Functions directory, generates `version.json`, and excludes local environment files and the existing notification Worker source. Configure Cloudflare Pages with build command `npm run build:pages` and output directory `dist`.
+
+## Cloudflare Pages configuration
+
+Set these as server-side Pages variables only after the external endpoints and final policy URLs are deployed and verified:
+
+- `CATEGORY_REGISTRATION_WORKER_URL`
+- `CATEGORY_PAYMENT_WORKER_URL`
+- `CATEGORY_EMAIL_WORKER_URL`
+- `CATEGORY_DOCUMENT_WORKER_URL`
+- `TERMS_URL`
+- `PRIVACY_POLICY_URL`
+
+Leave them unset to keep new-category registration disabled. Never put Worker secrets, Razorpay secrets, Brevo API keys or Firebase service-account credentials in frontend files or the Pages build output.
+
+The root `privacy-policy.html` and `terms-of-service.html` files are owner-review drafts, not final legal policies. Replace/approve them and provide the final public URLs before setting the policy variables.
+
+## Security notes
+
+- Student data and payment status must be authorized and written by trusted server-side code.
+- Payment success requires authoritative server-side signature/capture verification and durable payment reconciliation.
+- Use Firebase Admin custom claims for administrators; never rely on browser-side email allowlists.
+- Existing anonymous accounts must only be linked through a reviewed backend process. Do not merge users by email or phone alone.
+- The notification Worker in `worker.js` is separate from the registration/payment Workers. Do not deploy or modify it as part of the Pages build.
+
+For Firebase Authentication providers and Firestore collection/rule details, see the existing `firebase.json`, `firestore.rules`, and `DEPLOYMENT_NOTES.md`. No production database changes or Worker deployments are performed by the build.

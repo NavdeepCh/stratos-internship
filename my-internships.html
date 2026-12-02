@@ -21,22 +21,54 @@
   <main class="max-w-6xl mx-auto px-4 py-12">
     <h1 class="text-4xl font-black mb-2">My Internships</h1>
     <p id="welcome" class="text-[var(--muted)] mb-10">Loading your internships...</p>
+    <p id="portalNotice" role="status" aria-live="polite" class="hidden mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"></p>
     <div id="enrollmentGrid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
   </main>
   <script type="module">
     import { requireStudent, signOutStudent } from "/js/auth.js";
-    import { getStudentEnrollments } from "/js/enrollment-service.js";
+    import { getStudentEnrollmentCollection } from "/js/enrollment-service.js";
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
     document.querySelector("#signOut").addEventListener("click",signOutStudent);
-    requireStudent(async(user)=>{
-      document.querySelector("#welcome").textContent=`Welcome back, ${user.displayName||user.email}`;
-      const enrollments=await getStudentEnrollments(user);
+    requireStudent(async(user) => {
+      document.querySelector("#welcome").textContent = `Welcome back, ${user.displayName || user.email || "student"}`;
       const grid=document.querySelector("#enrollmentGrid");
-      grid.innerHTML=enrollments.length?enrollments.map((item)=>`
-        <a href="/my-internships/${encodeURIComponent(item.registrationId)}" class="block bg-white border border-[var(--line)] rounded-2xl p-6 hover:border-[var(--ink)]">
-          <h2 class="text-xl font-black">${item.track||"Internship"}</h2>
-          <p class="text-xs text-[var(--muted)] mt-2">${item.category||"Internship"} · ${item.registrationId}</p>
-          <div class="mt-5 text-xs space-y-2"><p><strong>Payment:</strong> ${item.paymentStatus||"PENDING"}</p><p><strong>Project:</strong> ${item.projectStatus||"REGISTERED"}</p></div>
-        </a>`).join(""):`<p class="text-sm text-[var(--muted)]">No verified internships are linked to this account yet.</p>`;
+      const notice = document.querySelector("#portalNotice");
+      try {
+        const { enrollments, categoryRecordsUnavailable } = await getStudentEnrollmentCollection(user);
+        if (categoryRecordsUnavailable) {
+          notice.textContent = "Some category registrations could not be loaded. Existing records are shown where available; refresh later to check again.";
+          notice.classList.remove("hidden");
+        }
+        grid.innerHTML = enrollments.length ? enrollments.map((item) => {
+          const registrationId = String(item.registrationId || "");
+          const href = `/my-internships/${encodeURIComponent(registrationId)}`;
+          return `
+            <a href="${href}" class="block bg-white border border-[var(--line)] rounded-2xl p-6 hover:border-[var(--ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]">
+              <p class="text-xs font-extrabold uppercase tracking-wide text-[var(--muted)]">${escapeHtml(item.categoryName || item.category || "Internship")}</p>
+              <h2 class="text-xl font-black mt-2">${escapeHtml(item.domainName || item.track || item.domain || "Internship")}</h2>
+              <p class="text-xs text-[var(--muted)] mt-2">Registration ID: ${escapeHtml(registrationId)}</p>
+              <p class="text-sm mt-4">${escapeHtml(item.planName || item.plan || "Plan details unavailable")}</p>
+              <div class="mt-5 text-xs space-y-2">
+                <p><strong>Payment:</strong> ${escapeHtml(item.paymentStatus || "Status unavailable")}</p>
+                <p><strong>Internship:</strong> ${escapeHtml(item.internshipStatus || item.projectStatus || "Status unavailable")}</p>
+                <p><strong>Certificate:</strong> ${escapeHtml(item.certificateStatus || "Status unavailable")}</p>
+              </div>
+              <p class="mt-5 text-xs font-extrabold underline">View internship details →</p>
+            </a>`;
+        }).join("") : `
+          <section class="md:col-span-2 lg:col-span-3 rounded-2xl border border-[var(--line)] bg-white p-8">
+            <h2 class="text-xl font-black">No internships linked to this account yet</h2>
+            <p class="mt-2 text-sm text-[var(--muted)]">Explore the available programs to learn about project domains, durations and enrollment requirements.</p>
+            <a href="/" class="inline-flex mt-5 rounded-lg bg-[var(--green)] px-5 py-3 text-xs font-black">Explore internships</a>
+          </section>`;
+      } catch (error) {
+        console.error("Could not load student internship records:", error);
+        notice.textContent = "Your internship records could not be loaded. Check your connection and try again.";
+        notice.classList.remove("hidden");
+        grid.replaceChildren();
+      }
     });
   </script>
 </body>

@@ -1,54 +1,68 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { getInternshipCategory, internshipCatalog } from "../js/internship-catalog.js";
+import {
+  domainCatalog,
+  getAvailableDomains,
+  getInternshipCategory,
+  getInternshipPlan
+} from "../js/internship-catalog.js";
 
-const expectedCategories = ["instant", "short-term", "long-term", "summer"];
-assert.deepEqual(Object.keys(internshipCatalog), expectedCategories);
-assert.equal(getInternshipCategory("missing"), null);
+const expectedPlans = {
+  "short-term": [
+    ["short-basic", 0, 2],
+    ["short-professional", 9900, 4],
+    ["short-premium", 29900, 6]
+  ],
+  "long-term": [
+    ["long-basic", 0, 8],
+    ["long-professional", 19900, 12],
+    ["long-premium", 39900, 16]
+  ],
+  summer: [
+    ["summer-basic", 0, 4],
+    ["summer-professional", 14900, 6],
+    ["summer-premium", 34900, 8]
+  ]
+};
 
-for (const categoryId of ["short-term", "long-term", "summer"]) {
+assert.ok(domainCatalog.length >= 60 && domainCatalog.length <= 80, "catalog has 60–80 unique domains");
+assert.equal(new Set(domainCatalog.map(({ id }) => id)).size, domainCatalog.length, "domain IDs are unique");
+assert.ok(domainCatalog.every(({ id, name, branches, enabled, availabilityStatus }) =>
+  id && name && Array.isArray(branches) && typeof enabled === "boolean" && availabilityStatus
+), "each domain has stable identifying and availability fields");
+assert.ok(domainCatalog.filter(({ enabled, availabilityStatus }) =>
+  enabled && availabilityStatus === "available"
+).length >= 36, "at least 36 active domains are available across the platform");
+assert.ok(domainCatalog.filter(({ enabled, availabilityStatus }) =>
+  !enabled && availabilityStatus === "planned"
+).length > 0, "planned domains remain disabled until their resources are ready");
+
+for (const [categoryId, plans] of Object.entries(expectedPlans)) {
   const category = getInternshipCategory(categoryId);
-  assert.equal(category.id, categoryId);
-  assert.equal(category.domains.length, 20, `${categoryId} must define 20 domains`);
-  assert.equal(category.plans.length, 3, `${categoryId} must define 3 plans`);
-  assert.equal(category.enrollment.available, false);
-  assert.equal(category.enrollment.deadline, null);
-  assert.equal(category.enrollment.googleFormUrl, "");
-  assert.equal(category.payment.checkoutEnabled, false);
-  assert.equal(category.payment.ownerApproved, false);
-  assert.equal(new Set(category.plans.map((plan) => plan.id)).size, 3);
-
-  const recommendedPlans = category.plans.filter((plan) => plan.recommended);
-  assert.equal(recommendedPlans.length, 1, `${categoryId} must identify one balanced-scope plan`);
-  assert.equal(recommendedPlans[0].recommendationLabel, "Balanced scope");
-
-  for (const plan of category.plans) {
-    assert.ok(Number.isInteger(plan.proposedPriceINR) && plan.proposedPriceINR > 0);
-    assert.ok(Number.isInteger(plan.weeks) && plan.weeks > 0);
+  assert.ok(category, `${categoryId} category exists`);
+  assert.ok(getAvailableDomains(categoryId).length >= 20, `${categoryId} has configured active domains`);
+  assert.deepEqual(category.plans.map(({ id, pricePaise, weeks }) => [id, pricePaise, weeks]), plans);
+  for (const [planId] of plans) {
+    assert.equal(getInternshipPlan(categoryId, planId)?.id, planId);
   }
-  for (const item of category.domains) {
-    assert.ok(item.id && item.name && item.emoji && item.description && item.project);
-    assert.ok(item.skills.length > 0, `${categoryId}/${item.id} must list skills`);
-    if (categoryId === "long-term") {
-      assert.ok(item.overview && item.objectives.length && item.milestones.length && item.deliverables.length);
-    }
-    if (categoryId === "summer") {
-      assert.ok(item.objective && item.deliverables.length);
-    }
-  }
-
-  const htmlPath = `../${category.route.replace(/^\//, "")}index.html`;
-  const html = await readFile(new URL(htmlPath, import.meta.url), "utf8");
-  assert.match(html, new RegExp(`<body data-category-id="${categoryId}">`));
-  assert.match(html, /category-pages\.css/);
-  assert.match(html, /js\/category-page\.js/);
 }
 
-assert.deepEqual(
-  internshipCatalog.instant.plans.map((plan) => plan.displayPriceINR),
-  [99, 199, 299]
-);
-assert.equal(internshipCatalog.instant.payment.currentLiveAmountPaise, 100);
-assert.equal(internshipCatalog.instant.payment.checkoutEnabled, true);
+const instant = getInternshipCategory("instant");
+assert.equal(instant.payment.currentLiveAmountPaise, 100, "Instant checkout keeps its existing ₹1 charge");
+assert.deepEqual(instant.plans.map(({ id, displayPriceINR }) => [id, displayPriceINR]), [
+  ["instant-basic", 99],
+  ["instant-qr", 199],
+  ["instant-vip", 299]
+]);
 
-console.log("Internship catalog checks passed.");
+for (const [categoryId, path] of [
+  ["short-term", "../short-term-internships/index.html"],
+  ["long-term", "../long-term-internships/index.html"],
+  ["summer", "../summer-internships/index.html"]
+]) {
+  const html = await readFile(new URL(path, import.meta.url), "utf8");
+  assert.match(html, new RegExp(`<body[^>]*data-category-id="${categoryId}"`), `${categoryId} page is wired to its category`);
+  assert.match(html, /category-page\.js/, `${categoryId} page loads the shared category storefront`);
+}
+
+console.log(`Catalog checks passed: ${domainCatalog.length} domains, ${Object.keys(expectedPlans).length} categories.`);
