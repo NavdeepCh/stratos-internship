@@ -25,14 +25,14 @@ const expectedPlans = {
   ]
 };
 
-assert.ok(domainCatalog.length >= 60 && domainCatalog.length <= 80, "catalog has 60–80 unique domains");
+assert.ok(domainCatalog.length >= 100, "catalog includes the expanded set of unique domains");
 assert.equal(new Set(domainCatalog.map(({ id }) => id)).size, domainCatalog.length, "domain IDs are unique");
 assert.ok(domainCatalog.every(({ id, name, branches, enabled, availabilityStatus }) =>
   id && name && Array.isArray(branches) && typeof enabled === "boolean" && availabilityStatus
 ), "each domain has stable identifying and availability fields");
 assert.ok(domainCatalog.filter(({ enabled, availabilityStatus }) =>
   enabled && availabilityStatus === "available"
-).length >= 36, "at least 36 active domains are available across the platform");
+).length >= 36, "active catalog domains remain available across the platform");
 assert.ok(domainCatalog.filter(({ enabled, availabilityStatus }) =>
   !enabled && availabilityStatus === "planned"
 ).length > 0, "planned domains remain disabled until their resources are ready");
@@ -41,10 +41,24 @@ for (const [categoryId, plans] of Object.entries(expectedPlans)) {
   const category = getInternshipCategory(categoryId);
   assert.ok(category, `${categoryId} category exists`);
   assert.ok(getAvailableDomains(categoryId).length >= 20, `${categoryId} has configured active domains`);
+  assert.ok(category.domains.length >= 36, `${categoryId} has at least 36 catalogued domains`);
   assert.deepEqual(category.plans.map(({ id, pricePaise, weeks }) => [id, pricePaise, weeks]), plans);
+  assert.equal(category.enrollment.enabled, false, `${categoryId} remains backend-gated`);
+  assert.equal(category.payment.checkoutEnabled, false, `${categoryId} checkout remains backend-gated`);
+  assert.ok(category.plans.every((plan) => plan.certificateIncluded && plan.durationDays === plan.weeks * 7));
+  assert.deepEqual(category.plans.map(({ instantPdfIncluded }) => instantPdfIncluded), [false, false, true]);
+  assert.ok(category.domains.every((domain) =>
+    domain.project && domain.projectRequirements?.length && domain.evaluationCriteria?.length
+  ), `${categoryId} catalog domains have a project brief and evaluation criteria`);
+  assert.ok(category.domains.filter((domain) => domain.reviewRequired).every((domain) =>
+    domain.enabled === false && domain.availabilityStatus === "planned"
+  ), `${categoryId} review-required domains are not enrollable`);
   for (const [planId] of plans) {
     assert.equal(getInternshipPlan(categoryId, planId)?.id, planId);
   }
+  assert.equal(category.plans.length, 3, `${categoryId} must define 3 plans`);
+  assert.equal(new Set(category.plans.map(({ id }) => id)).size, 3);
+  assert.equal(category.plans.filter(({ recommended }) => recommended).length, 1);
 }
 
 const instant = getInternshipCategory("instant");

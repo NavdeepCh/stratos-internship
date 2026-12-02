@@ -519,7 +519,7 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
 
 <section class="institution-strip" aria-label="Program information"><div class="institution-inner"><div class="institution-heading">Project-based virtual internship pathways</div><p>Review each program's scope, pricing, project evaluation and certificate eligibility before enrolling.</p></div></section>
 
-<!-- 1. FOUR INTERNSHIP CATEGORIES (High-Conversion Psychological Hurry Triggers) -->
+<!-- Four internship categories -->
 <section id="internship-categories" class="py-7 sm:py-9" aria-labelledby="internship-categories-heading">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
@@ -732,7 +732,7 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
 
 <!-- 4. REMAINING ESSENTIAL INFORMATION SECTIONS (Shifted below Domains) -->
 
-<!-- Instant Certificate Hero & Scarcity Widget Section -->
+<!-- Instant certificate information -->
 <section id="instant-certificate" class="relative overflow-hidden bg-white pt-14 pb-16 lg:pt-20 lg:pb-24 border-b border-[var(--line)]">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-center">
     
@@ -856,6 +856,7 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
             <button onclick="triggerVerificationPopup()" class="button button-outline">
               Preview QR demo
             </button>
+            <a href="/certificate-verification" class="button button-dark">Verify a real document ID</a>
           </div>
         </div>
         <div>
@@ -956,6 +957,7 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
         <a href="#pricing" class="hover:text-white">Instant Certificate Plans</a>
         <a href="#sectors" class="hover:text-white">Instant Domains (<span data-instant-domain-count>--</span>)</a>
         <a href="#verification" class="hover:text-white">QR &amp; PDF Verification</a>
+        <a href="/certificate-verification" class="hover:text-white">Verify a document ID</a>
       </div>
     </div>
     <div>
@@ -971,8 +973,13 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
       <h4>Program Information</h4>
       <div class="footer-links flex flex-col gap-2 text-xs mt-3">
         <a href="#how" class="hover:text-white">How programs work</a>
-        <a href="/terms-of-service.html" class="hover:text-white">Terms of Service</a>
+        <a href="/terms-and-conditions" class="hover:text-white">Terms of Service</a>
         <a href="/privacy-policy.html" class="hover:text-white">Privacy Policy</a>
+        <a href="/about" class="hover:text-white">About</a>
+        <a href="/contact" class="hover:text-white">Contact</a>
+        <a href="/refund-policy" class="hover:text-white">Refunds and cancellations</a>
+        <a href="/certificate-eligibility-policy" class="hover:text-white">Certificate eligibility</a>
+        <a href="/payment-and-delivery-policy" class="hover:text-white">Payment and delivery</a>
       </div>
     </div>
   </div>
@@ -980,7 +987,8 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
     <p>© 2026 Stratos Virtual Internships. All rights reserved.</p>
     <div class="flex gap-6 mt-2 md:mt-0">
       <a href="/privacy-policy.html" class="hover:text-white">Privacy Policy</a>
-      <a href="/terms-of-service.html" class="hover:text-white">Terms of Service</a>
+      <a href="/terms-and-conditions" class="hover:text-white">Terms of Service</a>
+      <a href="/contact" class="hover:text-white">Contact</a>
     </div>
   </div>
 </footer>
@@ -1016,7 +1024,7 @@ main .stratos-category .cat-cta-btn{background:#e4f3bb}main .stratos-category.fe
     </div>
 
     <h3 class="text-2xl font-black text-[var(--ink)] mb-1">Complete Internship Checkout</h3>
-    <p class="text-xs text-[var(--muted)] mb-6">Fill in your enrollment details below to secure your seat and initialize instant credential generation.</p>
+    <p class="text-xs text-[var(--muted)] mb-6">Enter your details to create a registration. Payment confirms enrollment only; project completion and certificate eligibility require successful evaluation.</p>
     
     <form id="checkoutForm" onsubmit="handleCheckoutSubmit(event)" class="space-y-4">
       <div>
@@ -1230,6 +1238,12 @@ document.querySelectorAll("[data-instant-domain-count]").forEach((element) => {
 });
 
 const $=id=>document.getElementById(id);
+function isProductionCheckoutAllowed(){
+  return window.location.hostname==="internships.stratosglobal.tech"||window.__STRATOS_TEST_MODE__===true;
+}
+function ensureProductionCheckout(){
+  if(!isProductionCheckoutAllowed()) throw new Error("Live checkout is disabled on preview and local deployments.");
+}
 function toast(msg){const t=$("toast");if(!t)return;t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
 let activeDomainCategory = "all";
 
@@ -1355,6 +1369,10 @@ function setCheckoutStatus(message, kind = "loading") {
 }
 
 async function checkExistingPaymentStatus() {
+  if(!isProductionCheckoutAllowed()){
+    setCheckoutStatus("Live payment-status checks are disabled on preview and local deployments.","error");
+    return;
+  }
   const registrationId = window.lastRegistrationId || localStorage.getItem("stratosPendingRegistration");
   if (!registrationId) return;
   setCheckoutStatus("Checking the existing payment status...");
@@ -1387,7 +1405,6 @@ async function checkExistingPaymentStatus() {
       window.lastRegistrationId = null;
       window.lastRegistrationOrderId = null;
       toast("Payment verified successfully!");
-      void notifyRegistration(registrationId,user,"registration");
       void notifyRegistration(registrationId,user,"payment");
       return;
     }
@@ -1432,6 +1449,7 @@ function getTierAmount(tier) {
 }
 
 async function openRazorpayCheckout({ orderId, amount, currency, keyId, registrationId, user }) {
+  ensureProductionCheckout();
   if (!window.Razorpay) throw new Error("Razorpay checkout could not load. Refresh and try again.");
 
   async function reportCheckoutState(status, gatewayPaymentId = "", gatewayOrderId = orderId) {
@@ -1523,6 +1541,10 @@ async function openRazorpayCheckout({ orderId, amount, currency, keyId, registra
 
 async function handleCheckoutSubmit(e) {
   e.preventDefault();
+  if(!isProductionCheckoutAllowed()){
+    setCheckoutStatus("Live checkout is disabled on preview and local deployments.","error");
+    return;
+  }
   const form = e.currentTarget;
   const button = $("checkoutSubmitButton");
   if (button.disabled) return;
@@ -1584,6 +1606,7 @@ async function handleCheckoutSubmit(e) {
     }
 
     console.info("Registration saved via Worker:", result.registrationId);
+    void notifyRegistration(result.registrationId, user, "registration");
     window.lastRegistrationId = result.registrationId;
     localStorage.setItem("stratosPendingRegistration", result.registrationId);
     window.lastRegistrationOrderId = null;
@@ -1632,8 +1655,7 @@ async function handleCheckoutSubmit(e) {
     window.lastRegistrationOrderId = null;
     toast("Payment verified successfully!");
 
-    void notifyRegistration(result.orderId, user, "registration");
-    void notifyRegistration(result.orderId, user, "payment");
+    void notifyRegistration(result.registrationId, user, "payment");
   } catch (error) {
     console.error("Registration could not be confirmed:", error);
     setCheckoutStatus(

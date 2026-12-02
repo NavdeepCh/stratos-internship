@@ -1,10 +1,9 @@
 import { getInternshipCategory } from "./internship-catalog.js";
-import { beginCategoryEnrollment } from "./category-enrollment.js";
 
 const categoryId = document.body.dataset.categoryId;
 const category = getInternshipCategory(categoryId);
 const app = document.querySelector("#categoryApp");
-const selectionStorageKey = "stratosCategorySelection";
+const selectionStorageKey = `stratosCategorySelection:${categoryId}`;
 const headings = {
   "short-term": ["Build Real Skills.", "Make Every Week Count."],
   "long-term": ["Build Expertise.", "Create Your Career Advantage."],
@@ -51,15 +50,20 @@ function domainById(id) {
 
 function renderDomain(item) {
   const skills = (item.skills || []).join(" · ");
-  const branches = item.branches || [];
+  const branches = item.branches || [item.branch].filter(Boolean);
   const details = [
     item.overview && `<p>${escapeHtml(item.overview)}</p>`,
     item.objectives?.length && `<h4>Learning objectives</h4>${htmlList(item.objectives)}`,
     item.milestones?.length && `<h4>Example milestones</h4>${htmlList(item.milestones)}`,
     item.deliverables?.length && `<h4>Expected deliverables</h4>${htmlList(item.deliverables)}`,
+    item.evaluationCriteria?.length && `<h4>Evaluation criteria</h4>${htmlList(item.evaluationCriteria)}`,
     item.specializations?.length && `<p><strong>Specializations:</strong> ${item.specializations.map(escapeHtml).join(" · ")}</p>`
   ].filter(Boolean).join("");
-  const searchable = [item.name, item.description, skills, ...(item.keywords || []), ...branches].join(" ").toLowerCase();
+  const searchable = [
+    item.name, item.description, item.project, skills, ...(item.keywords || []), ...branches,
+    ...(item.objectives || []), ...(item.projectRequirements || [])
+  ].join(" ").toLowerCase();
+  const selectable = item.enabled !== false && item.availabilityStatus === "available" && !item.reviewRequired;
   return `<article class="domain-card" data-domain-card="${escapeHtml(item.id)}" data-domain-search="${escapeHtml(searchable)}" data-domain-branches="${escapeHtml(branches.join("|"))}">
     <div class="domain-card-content">
       <span class="domain-icon" aria-hidden="true">${escapeHtml(item.emoji)}</span>
@@ -71,8 +75,9 @@ function renderDomain(item) {
       <p class="domain-card-value">${escapeHtml(skills)}</p>
       <p class="domain-card-label">Example project</p>
       <p class="domain-card-value">${escapeHtml(item.project)}</p>
-      ${details ? `<details class="domain-more"><summary>Learning objectives and deliverables</summary><div>${details}</div></details>` : ""}
-      <button class="button button-outline domain-select" type="button" data-select-domain="${escapeHtml(item.id)}" aria-pressed="false">Select Domain</button>
+      ${!selectable ? `<p class="domain-review-note">Project brief and operational support are still under review; this domain cannot enroll yet.</p>` : ""}
+      ${details ? `<details class="domain-more"><summary>Project brief, objectives and evaluation</summary><div>${details}</div></details>` : ""}
+      <button class="button button-outline domain-select" type="button" data-select-domain="${escapeHtml(item.id)}" aria-pressed="false"${selectable ? "" : " disabled"}>${selectable ? "Select Domain" : "In review"}</button>
     </div>
   </article>`;
 }
@@ -122,25 +127,6 @@ function renderComparison() {
   </table></div>`;
 }
 
-function dateMillis(value, endOfDate = false) {
-  if (!value) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return Date.parse(`${value}T${endOfDate ? "23:59:59" : "00:00:00"}+05:30`);
-  }
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? time : null;
-}
-
-function scheduledState(now = Date.now()) {
-  const enrollment = category.enrollment;
-  if (!enrollment.enabled) return { state: "disabled" };
-  const opening = dateMillis(enrollment.opensAt);
-  const closing = dateMillis(enrollment.closesAt, true);
-  if (opening && now < opening) return { state: "upcoming", deadline: opening };
-  if (closing && now > closing) return { state: "closed" };
-  return { state: "open", deadline: closing };
-}
-
 function startCountAnimations() {
   const counters = app.querySelectorAll("[data-count-target]");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -183,6 +169,10 @@ document.title = `${category.name} Programs | Stratos Global Education`;
 
 const durationRange = category.plans.map((plan) => plan.weeks);
 const durationText = `${Math.min(...durationRange)}–${Math.max(...durationRange)} weeks`;
+const activeDomains = category.domains.filter((item) =>
+  item.enabled && item.availabilityStatus === "available" && !item.reviewRequired
+);
+const reviewDomains = category.domains.length - activeDomains.length;
 const heroIcon = categoryId === "short-term" ? "🌱" : categoryId === "long-term" ? "🧭" : "☀️";
 const categoryLinks = [
   { href: "/#pricing", label: "Instant Internship" },
@@ -196,8 +186,8 @@ const categoryLinkMarkup = categoryLinks.map(({ href, label }) =>
 
 app.innerHTML = `
   <div class="announcement-strip">
-    <span>${escapeHtml(category.name)} · ${category.domains.length} domains · virtual, project-based learning</span>
-    <span data-enrollment-indicator><i aria-hidden="true"></i><strong data-enrollment-label>Checking program availability…</strong></span>
+    <span>${escapeHtml(category.name)} · ${category.domains.length} catalogued project domains · virtual learning</span>
+    <span>Availability checked securely before registration</span>
   </div>
   <header class="site-header">
     <a class="brand" href="/" aria-label="Stratos Global Education home">
@@ -223,15 +213,13 @@ app.innerHTML = `
         <h1><span>${headings[categoryId][0]}</span><em>${headings[categoryId][1]}</em></h1>
         <p class="hero-description">${escapeHtml(category.description)} Explore domains and compare plans before choosing a project.</p>
         <div class="hero-facts">
-          <span>${durationText}</span><span>${category.domains.length} domains</span><span>Virtual · project-based</span><span>Free plan available</span>
+          <span>${durationText}</span>          <span>${category.domains.length} catalogued domains</span><span>Virtual · project-based</span><span>Free plan listed</span>
         </div>
         <div class="hero-actions">
           <a class="button button-primary" href="#domains">Explore Domains <span aria-hidden="true">→</span></a>
           <a class="button button-secondary" href="#plans">View Plans</a>
         </div>
-        <p class="availability-message" id="availabilityMessage" role="status" aria-live="polite">Checking registration, payment, document, and notification services…</p>
-        <div class="program-countdown" data-countdown-wrap hidden><span data-countdown-label></span><strong data-countdown-value></strong><small>Asia/Kolkata</small></div>
-        <div class="program-countdown" data-batch-wrap hidden><span>Next batch starts in</span><strong data-batch-countdown></strong><small>Asia/Kolkata</small></div>
+        <p class="availability-message" id="availabilityMessage" role="status" aria-live="polite">Registration and checkout availability are confirmed securely when you submit. No payment is started until the backend approves the selected plan.</p>
       </div>
       <aside class="overview-card" aria-label="${escapeHtml(category.name)} overview">
         <div class="overview-card-heading">
@@ -240,7 +228,7 @@ app.innerHTML = `
         </div>
         <div class="overview-duration"><span>Program duration</span><strong>${durationText}</strong></div>
         <ul class="overview-features">
-          <li><span aria-hidden="true">▦</span><span><strong>${category.domains.length} available domains</strong><small>Choose one practical focus</small></span></li>
+          <li><span aria-hidden="true">▦</span><span><strong>${activeDomains.length} reviewed project briefs</strong><small>${reviewDomains} additional domains are still under review</small></span></li>
           <li><span aria-hidden="true">◈</span><span><strong>3 internship plans</strong><small>One free option and two paid options</small></span></li>
           <li><span aria-hidden="true">⌘</span><span><strong>Virtual internship</strong><small>Project-based learning</small></span></li>
           <li><span aria-hidden="true">✓</span><span><strong>Completion certificate</strong><small>After successful project evaluation and approval</small></span></li>
@@ -250,15 +238,15 @@ app.innerHTML = `
     </section>
 
     <section class="stats-strip" aria-label="Program statistics">
-      <div><strong data-count-target="${category.domains.length}">0</strong><span>Available domains</span></div>
+      <div><strong data-count-target="${category.domains.length}">0</strong><span>Catalogued domains</span></div>
+      <div><strong data-count-target="${activeDomains.length}">0</strong><span>Reviewed project briefs</span></div>
       <div><strong data-count-target="3">0</strong><span>Internship plans</span></div>
       <div><strong>${durationText}</strong><span>Program duration</span></div>
-      <div><strong>FREE</strong><span>Enrollment option</span></div>
     </section>
 
     <section class="section domains-section" id="domains" aria-labelledby="domains-title">
       <div class="section-heading">
-        <p class="eyebrow">${category.domains.length} AVAILABLE DOMAINS</p>
+        <p class="eyebrow">${category.domains.length} CATALOGUED DOMAINS</p>
         <h2 id="domains-title">Explore a project that fits</h2>
         <p>Search and filter the available domains. Each includes example skills and project work; your selection is saved on this device until enrollment.</p>
       </div>
@@ -299,7 +287,7 @@ app.innerHTML = `
     </section>
 
     <section class="section benefits-section" aria-labelledby="benefits-title">
-      <div class="section-heading"><p class="eyebrow">A PRACTICAL LEARNING PATH</p><h2 id="benefits-title">What every plan is built around</h2></div>
+      <div class="section-heading"><p class="eyebrow">A PRACTICAL LEARNING PATH</p><h2 id="benefits-title">What every plan is built around</h2><p>Clear project requirements, deliverables, and evaluation standards.</p></div>
       <div class="benefit-grid">
         <article class="benefit-card"><span aria-hidden="true">01</span><h3>Focused learning</h3><p>Choose one domain and work through a project scope aligned with your plan.</p></article>
         <article class="benefit-card"><span aria-hidden="true">02</span><h3>Clear deliverables</h3><p>Receive project guidelines and submit the required work and documentation.</p></article>
@@ -342,21 +330,39 @@ app.innerHTML = `
         <details><summary>What is included in the free plan?</summary><p>The Basic plan includes the listed project, guidelines, submission, evaluation, and completion tracking. A completion certificate is issued after successful evaluation and approval.</p></details>
         <details><summary>When is a completion certificate issued?</summary><p>Only after required project work is completed, evaluated, and approved. Registration or payment alone does not qualify.</p></details>
         <details><summary>What does the Premium enrollment PDF mean?</summary><p>It is an enrollment confirmation generated after successful payment verification. It is not a completion certificate and does not bypass completion or evaluation requirements.</p></details>
-        <details><summary>How do I submit my project?</summary><p>The program team shares the relevant Google Form URL. A form URL has not yet been configured for this category, so submission is temporarily unavailable.</p></details>
+        <details><summary>Can I enroll in this category now?</summary><p>Enrollment is available only when the secure backend confirms support for the chosen domain, plan, and required services.</p></details>
+        <details><summary>Are the listed project examples guaranteed assignments?</summary><p>No. Examples illustrate the type of work; the assigned project brief and requirements must be confirmed when enrollment is available.</p></details>
+        <details><summary>How do I submit my project?</summary><p>The program team shares the relevant Google Form URL. A form URL has not yet been configured for this category, so submissions are temporarily unavailable.</p></details>
         <details><summary>Are deadlines or seat limits active?</summary><p>Deadlines and capacity are only shown when configured and enforced by the enrollment service. No seat counts or limited-time offers are fabricated.</p></details>
         <details><summary>Does this internship guarantee employment?</summary><p>No. The program provides project-based learning and does not promise employment or placement.</p></details>
+        ${categoryId === "summer" ? `<details><summary>When does the summer batch start?</summary><p>Summer enrollment dates have not been configured, so no batch date is being advertised.</p></details>` : ""}
       </div>
     </section>
 
     <section class="section application-section" id="application" aria-labelledby="application-title">
       <div class="application-panel">
-        <p class="eyebrow">YOUR NEXT STEP</p>
-        <h2 id="application-title">Explore domains, then choose your plan</h2>
-        <p>Compare project scopes and select one domain before continuing. Enrollment is available only when secure registration and the required backend services are ready.</p>
-        <p class="application-selection">Selected plan: <strong data-selected-plan>Choose a plan</strong> · Selected domain: <strong data-application-domain>Choose a domain</strong></p>
-        <p class="availability-message" data-application-availability role="status" aria-live="polite">Checking program availability…</p>
-        <a class="button button-primary" href="#domains">Explore Domains</a>
-        <a class="button button-secondary" href="/my-internships">My Internships</a>
+        <p class="eyebrow">APPLICATION STATUS</p>
+        <h2 id="application-title">Enrollment & registration</h2>
+        <p>Sign in with your Stratos account and complete the form. The registration service verifies category, domain, plan, and price before payment is considered.</p>
+        <p class="application-selection">Selected plan: <strong data-selected-plan>None yet</strong> · Selected domain: <strong data-application-domain>None yet</strong></p>
+        <p class="availability-message" role="status">No registration is created and no payment is started until the backend approves your selection.</p>
+        <form id="enrollForm" class="enroll-form">
+          <label>Full name<input name="fullName" required maxlength="120" autocomplete="name"></label>
+          <label>Email<input name="email" type="email" required autocomplete="email"></label>
+          <label>Mobile number (10 digits)<input name="phone" required pattern="[0-9]{10}" inputmode="numeric" autocomplete="tel-national"></label>
+          <label>College / university<input name="college" required maxlength="180" autocomplete="organization"></label>
+          <label>Academic branch<select name="academicBranch" required><option value="">Choose branch</option>${filters.slice(1).map((filter) => `<option value="${escapeHtml(filter.id)}">${escapeHtml(filter.label)}</option>`).join("")}</select></label>
+          <label>Academic year<select name="academicYear" required><option value="">Choose year</option><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="Graduate">Graduate</option></select></label>
+          <label>Category<input value="${escapeHtml(category.name)}" readonly></label>
+          <label>Domain<input id="formDomain" readonly required></label>
+          <label>Package<input id="formPlan" readonly required></label>
+          <label>Start date<input name="startDate" type="date" required></label>
+          <label>End date<input id="endDate" name="endDate" type="date" readonly required></label>
+          <label class="consent"><input type="checkbox" name="consent" required> I agree to project evaluation and processing of my registration details. Read the <a href="/privacy-policy">Privacy Policy</a> and <a href="/terms-and-conditions">Terms</a>.</label>
+          <button class="button button-primary" type="submit">Continue securely</button>
+          <p id="enrollStatus" role="status" aria-live="polite"></p>
+        </form>
+        <a class="button button-secondary" href="/sign-in?next=${encodeURIComponent(category.route + "#application")}">Sign in</a>
       </div>
     </section>
   </main>
@@ -366,17 +372,13 @@ app.innerHTML = `
   </aside>
   <footer class="site-footer">
     <a class="brand" href="/"><img src="/stratos-logo.svg" alt="" width="40" height="40"><span>STRATOS<small>GLOBAL EDUCATION</small></span></a>
-    <nav aria-label="Internship categories"><a href="/">Home</a><a href="/short-term-internships/">Short-Term</a><a href="/long-term-internships/">Long-Term</a><a href="/summer-internships/">Summer</a><a href="/my-internships">My Internships</a></nav>
+    <nav aria-label="Internship categories"><a href="/">Home</a><a href="/short-term-internships/">Short-Term</a><a href="/long-term-internships/">Long-Term</a><a href="/summer-internships/">Summer</a><a href="/my-internships">My Internships</a><a href="/certificate-verification">Verify document</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/refund-policy">Refund policy</a><a href="/certificate-eligibility-policy">Certificate eligibility</a><a href="/payment-and-delivery-policy">Payment and delivery</a></nav>
     <p>© ${new Date().getFullYear()} Stratos Global Education</p>
   </footer>`;
 
 let selectedDomain = null;
 let selectedPlan = null;
-let capabilities = null;
 let activeFilter = "all";
-let capabilityCheckFinished = false;
-let countdownTimer = null;
-let batchTimer = null;
 let showAllDomains = false;
 
 function persistSelection(resumeEnrollment = false) {
@@ -418,115 +420,6 @@ function updateSelectionUI() {
   app.querySelector("[data-change-domain]").hidden = !selectedDomain;
 }
 
-function updateAvailability() {
-  const schedule = scheduledState();
-  const freeReady = capabilityCheckFinished && capabilities?.freeEnrollmentReady === true;
-  const paidReady = capabilityCheckFinished && capabilities?.paidEnrollmentReady === true;
-  const scheduledOpen = schedule.state === "open";
-  const isOpen = scheduledOpen && (freeReady || paidReady);
-  const indicator = app.querySelector("[data-enrollment-indicator]");
-  const label = app.querySelector("[data-enrollment-label]");
-  if (isOpen) {
-    label.textContent = paidReady ? "Enrollment open" : "Free enrollment open · paid checkout preparing";
-    indicator.classList.add("enrollment-open");
-  } else {
-    indicator.classList.remove("enrollment-open");
-    label.textContent = schedule.state === "upcoming"
-      ? "Enrollment opens on a scheduled date"
-      : schedule.state === "closed"
-        ? "Enrollment window closed"
-        : "Enrollment temporarily unavailable";
-  }
-
-  const message = schedule.state === "upcoming"
-    ? "Enrollment has not opened yet. You can explore domains and compare plans."
-    : schedule.state === "closed"
-      ? "The configured enrollment window has closed. Browse the program details for future updates."
-      : !capabilityCheckFinished
-        ? "Checking secure registration and payment services…"
-        : capabilities?.message || (!freeReady && !paidReady
-          ? "Enrollment is temporarily unavailable while required backend services are being prepared."
-          : paidReady
-            ? "Enrollment is open. Select a domain and plan to continue securely."
-            : "Free enrollment is available. Paid checkout is temporarily unavailable.");
-  app.querySelector("#availabilityMessage").textContent = message;
-  app.querySelector("[data-application-availability]").textContent = message;
-  app.querySelectorAll("[data-select-plan]").forEach((button) => {
-    const plan = planById(button.dataset.selectPlan);
-    const ready = plan?.pricePaise === 0 ? freeReady : paidReady;
-    button.dataset.available = String(scheduledOpen && ready);
-  });
-  if (schedule.deadline && ["open", "upcoming"].includes(schedule.state)) startEnrollmentCountdown(schedule.deadline);
-  else {
-    app.querySelector("[data-countdown-wrap]").hidden = true;
-  }
-}
-
-function startEnrollmentCountdown(deadline) {
-  if (countdownTimer) window.clearInterval(countdownTimer);
-  const wrap = app.querySelector("[data-countdown-wrap]");
-  const label = app.querySelector("[data-countdown-label]");
-  const value = app.querySelector("[data-countdown-value]");
-  const state = scheduledState();
-  label.textContent = state.deadline === dateMillis(category.enrollment.opensAt)
-    ? "Enrollment opens in"
-    : "Enrollment closes in";
-  wrap.hidden = false;
-  const render = () => {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      value.textContent = "00:00:00";
-      updateAvailability();
-      return false;
-    }
-    const days = Math.floor(remaining / 86_400_000);
-    const hours = Math.floor(remaining % 86_400_000 / 3_600_000);
-    const minutes = Math.floor(remaining % 3_600_000 / 60_000);
-    const seconds = Math.floor(remaining % 60_000 / 1000);
-    value.textContent = days > 0
-      ? `${days}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`
-      : `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-    return true;
-  };
-  if (render()) {
-    countdownTimer = window.setInterval(() => {
-      if (!render()) {
-        window.clearInterval(countdownTimer);
-        countdownTimer = null;
-      }
-    }, 1000);
-  }
-}
-
-function startBatchCountdown() {
-  const batchStart = dateMillis(category.enrollment.batchStartAt);
-  if (!batchStart) return;
-  const wrapper = app.querySelector("[data-batch-wrap]");
-  const output = app.querySelector("[data-batch-countdown]");
-  if (batchTimer) window.clearInterval(batchTimer);
-  wrapper.hidden = false;
-  const render = () => {
-    const remaining = batchStart - Date.now();
-    if (remaining <= 0) {
-      output.textContent = "Batch started";
-      return false;
-    }
-    const days = Math.floor(remaining / 86_400_000);
-    const hours = Math.floor(remaining % 86_400_000 / 3_600_000);
-    const minutes = Math.floor(remaining % 3_600_000 / 60_000);
-    output.textContent = `${days}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`;
-    return true;
-  };
-  if (render()) {
-    batchTimer = window.setInterval(() => {
-      if (!render()) {
-        window.clearInterval(batchTimer);
-        batchTimer = null;
-      }
-    }, 60_000);
-  }
-}
-
 function filterDomains() {
   const query = app.querySelector("#domainSearch").value.trim().toLowerCase();
   const matching = [];
@@ -554,7 +447,9 @@ function restoreSelection() {
     const stored = JSON.parse(localStorage.getItem(selectionStorageKey) || "null");
     if (stored?.categoryId !== categoryId) return false;
     selectedDomain = domainById(stored.domainId);
+    if (selectedDomain?.enabled === false || selectedDomain?.reviewRequired) selectedDomain = null;
     selectedPlan = planById(stored.planId);
+    if (!selectedDomain) selectedPlan = null;
     updateSelectionUI();
     return stored.resumeEnrollment === true && selectedDomain && selectedPlan;
   } catch {
@@ -562,31 +457,45 @@ function restoreSelection() {
   }
 }
 
-app.addEventListener("click", async (event) => {
-  const domainButton = event.target.closest("[data-select-domain]");
-  const planButton = event.target.closest("[data-select-plan]");
-  const changeButton = event.target.closest("[data-change-domain]");
-
-  if (domainButton) {
-    selectedDomain = domainById(domainButton.dataset.selectDomain);
-    if (!selectedDomain) return;
-    updateSelectionUI();
-    app.querySelector("#domainStatus").textContent = `${selectedDomain.name} selected. Choose a plan to continue.`;
-    persistSelection();
-    app.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+app.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const domainButton = target?.closest("[data-select-domain]");
+  const planButton = target?.closest("[data-select-plan]");
+  const changeButton = target?.closest("[data-change-domain]");
 
   if (changeButton) {
     app.querySelector("#domains").scrollIntoView({ behavior: "smooth", block: "start" });
     app.querySelector("#domainSearch").focus({ preventScroll: true });
+    return;
+  }
+
+  if (domainButton) {
+    selectedDomain = domainById(domainButton.dataset.selectDomain);
+    if (!selectedDomain || selectedDomain.enabled === false || selectedDomain.reviewRequired) return;
+    selectedPlan = null;
+    app.querySelector("#formDomain").value = selectedDomain.name;
+    app.querySelector("#formPlan").value = "";
+    updateSelectionUI();
+    app.querySelector("#domainStatus").textContent = `${selectedDomain.name} selected. Choose a plan to continue.`;
+    persistSelection();
+    app.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
   }
 
   if (planButton) {
+    if (!selectedDomain) {
+      app.querySelector("#domainStatus").textContent = "Choose a domain before selecting a plan.";
+      app.querySelector("#domains").scrollIntoView({ behavior: "smooth", block: "start" });
+      app.querySelector("#domainSearch").focus({ preventScroll: true });
+      return;
+    }
     selectedPlan = planById(planButton.dataset.selectPlan);
     if (!selectedPlan) return;
+    app.querySelector("#formPlan").value = selectedPlan.name;
     updateSelectionUI();
     persistSelection();
-    await beginCategoryEnrollment({ category, plan: selectedPlan, domain: selectedDomain, capabilities });
+    updateEndDate();
+    app.querySelector("#application").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
 
@@ -616,27 +525,58 @@ app.querySelector("[data-show-more-domains]").addEventListener("click", (event) 
   event.currentTarget.focus();
 });
 
+const form = app.querySelector("#enrollForm");
+const startDateInput = form.elements.namedItem("startDate");
+const endDateInput = form.elements.namedItem("endDate");
+const today = new Date();
+const todayLocal = new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+startDateInput.min = todayLocal;
+
+function updateEndDate() {
+  const startDate = startDateInput.value;
+  if (!startDate || !selectedPlan) {
+    endDateInput.value = "";
+    return;
+  }
+  const endDate = new Date(`${startDate}T12:00:00`);
+  endDate.setDate(endDate.getDate() + (selectedPlan.weeks * 7) - 1);
+  endDateInput.value = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, "0")}-${String(endDate.getDate()).padStart(2, "0")}`;
+  endDateInput.min = startDate;
+}
+
+startDateInput.addEventListener("change", updateEndDate);
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
+  const status = app.querySelector("#enrollStatus");
+  if (!selectedDomain || !selectedPlan) {
+    status.textContent = "Select a domain and plan before continuing.";
+    return;
+  }
+  if (!form.reportValidity() || button.disabled) return;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  status.textContent = "Checking secure registration and checkout availability…";
+  try {
+    const { enroll } = await import("./category-checkout.js");
+    await enroll({
+      category,
+      domain: selectedDomain,
+      plan: selectedPlan,
+      fields: Object.fromEntries(new FormData(form))
+    }, status);
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : "Enrollment is unavailable. Please try again later.";
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+});
+
 filterDomains();
 startCountAnimations();
-startBatchCountdown();
-const shouldResumeEnrollment = restoreSelection();
-updateAvailability();
-
-fetch("/api/category-capabilities", { headers: { Accept: "application/json" }, cache: "no-store" })
-  .then((response) => {
-    if (!response.ok) throw new Error("Capability check failed.");
-    return response.json();
-  })
-  .then((result) => {
-    capabilities = result;
-    capabilityCheckFinished = true;
-    updateAvailability();
-    if (shouldResumeEnrollment && selectedDomain && selectedPlan) {
-      beginCategoryEnrollment({ category, plan: selectedPlan, domain: selectedDomain, capabilities });
-    }
-  })
-  .catch(() => {
-    capabilityCheckFinished = true;
-    capabilities = null;
-    updateAvailability();
-  });
+restoreSelection();
+updateEndDate();
+if (window.location.hash === "#application" && selectedDomain && selectedPlan) {
+  app.querySelector("#application").scrollIntoView({ block: "start" });
+}

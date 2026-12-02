@@ -3,20 +3,27 @@ import { db } from "./firebase.js";
 
 const REGISTRATION_ID_PATTERN = /^SGE-\d{2}-INT-\d{6}$/;
 
+function stableCategoryId(record) {
+  const category = String(record.categoryId || record.categoryName || record.category || record.trackCategory || "").toLowerCase();
+  if (category.includes("short")) return "short-term";
+  if (category.includes("long")) return "long-term";
+  if (category.includes("summer")) return "summer";
+  return "instant";
+}
+
 async function getCategoryRegistrations(user) {
   try {
-    const response = await fetch("/api/category-records", {
-      headers: { Authorization: `Bearer ${await user.getIdToken()}`, Accept: "application/json" },
-      cache: "no-store"
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !Array.isArray(result?.registrations)) {
-      return { registrations: [], unavailable: true };
-    }
+    const snapshot = await getDocs(query(
+      collection(db, "artifacts", "stratos-global-edu", "public", "data", "orders"),
+      where("userId", "==", user.uid)
+    ));
     return {
-      registrations: result.registrations
-        .filter((record) => record?.userId === user.uid && REGISTRATION_ID_PATTERN.test(record.registrationId || ""))
-        .map((record) => ({ ...record })),
+      registrations: snapshot.docs
+        .map((item) => {
+          const record = { ...item.data(), registrationId: item.id };
+          return { ...record, categoryId: stableCategoryId(record) };
+        })
+        .filter((record) => record.userId === user.uid && REGISTRATION_ID_PATTERN.test(record.registrationId || "")),
       unavailable: false
     };
   } catch {
@@ -42,14 +49,25 @@ function mergeRegistrations(legacy, categories) {
 }
 
 export async function getStudentEnrollmentCollection(user) {
-  const [snapshot, categoryResult] = await Promise.all([
+  const [legacyResult, categoryResult] = await Promise.allSettled([
     getDocs(query(collection(db, "enrollments"), where("studentUid", "==", user.uid))),
     getCategoryRegistrations(user)
   ]);
-  const legacy = snapshot.docs.map((item) => ({ registrationId: item.id, ...item.data() }));
+  if (legacyResult.status === "rejected" && categoryResult.status === "rejected") {
+    throw new Error("Student internship records could not be loaded.");
+  }
+  const legacy = legacyResult.status === "fulfilled"
+    ? legacyResult.value.docs.map((item) => {
+      const record = { ...item.data(), registrationId: item.id };
+      return { ...record, categoryId: stableCategoryId(record) };
+    })
+    : [];
+  const categories = categoryResult.status === "fulfilled"
+    ? categoryResult.value
+    : { registrations: [], unavailable: true };
   return {
-    enrollments: mergeRegistrations(legacy, categoryResult.registrations),
-    categoryRecordsUnavailable: categoryResult.unavailable
+    enrollments: mergeRegistrations(legacy, categories.registrations),
+    categoryRecordsUnavailable: legacyResult.status === "rejected" || categories.unavailable
   };
 }
 

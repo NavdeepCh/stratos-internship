@@ -1,4 +1,5 @@
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,8 +9,12 @@ const files = [
   "_redirects",
   "_headers",
   "admin.html",
+  "about.html",
   "apple-touch-icon.png",
+  "certificate-eligibility-policy.html",
+  "certificate-verification.html",
   "category-pages.css",
+  "contact.html",
   "favicon-192x192.png",
   "favicon-48x48.png",
   "favicon-96x96.png",
@@ -22,7 +27,10 @@ const files = [
   "Modern Professional Completion Certificate.png",
   "my-internships-detail.html",
   "my-internships.html",
+  "payment-and-delivery-policy.html",
+  "portal.css",
   "privacy-policy.html",
+  "refund-policy.html",
   "robots.txt",
   "short-term-internships/index.html",
   "sign-in.html",
@@ -34,7 +42,7 @@ const files = [
   "terms-of-service.html",
   "404.html"
 ];
-const directories = ["assets", "functions", "js"];
+const directories = ["assets", "js"];
 
 if (output === root || !output.startsWith(`${root}${sep}`)) {
   throw new Error("Pages output must remain inside the repository's dist directory.");
@@ -58,9 +66,15 @@ for (const path of directories) {
 }
 
 const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+const sourceVersion = JSON.parse(await readFile(join(root, "version.json"), "utf8"));
+const commit = process.env.CF_PAGES_COMMIT_SHA
+  || execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 await writeFile(join(output, "version.json"), `${JSON.stringify({
+  ...sourceVersion,
   version,
+  commit,
+  buildId: `${sourceVersion.build}-${commit.slice(0, 7)}`,
   builtAt: new Date().toISOString()
 }, null, 2)}\n`);
 
-console.log(`Built Pages assets in ${relative(root, output)} (Worker sources and local configuration excluded).`);
+console.log(`Built Pages assets in ${relative(root, output)} (Functions remain at repository root; local configuration excluded).`);

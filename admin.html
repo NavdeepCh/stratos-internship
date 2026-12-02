@@ -6,16 +6,57 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Admin Review | Stratos Virtual Internships</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    :root { --ink:#171b19; --muted:#6b716c; --green:#c9f36a; --paper:#f5f5f0; --line:#d9ddd5; }
-    body { margin:0; font-family:"DM Sans",sans-serif; color:var(--ink); background:var(--paper); }
-  </style>
-<link rel="icon" sizes="16x16 32x32 48x48" href="/favicon.ico"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"></head>
+  <link rel="stylesheet" href="/portal.css">
+</head>
 <body>
-  <main class="max-w-6xl mx-auto p-6">
-    <h1 class="text-4xl font-black">Project Review Queue</h1>
-    <p id="adminStatus" class="mt-4 text-sm text-[var(--muted)]">Admin review is unavailable. It requires server-issued Firebase admin custom claims and an implemented, authorized review API; no registration data or actions are exposed here.</p>
-    <a href="/" class="inline-flex mt-6 rounded-lg bg-[var(--green)] px-5 py-3 text-xs font-black">Return to programs</a>
+  <header class="portal-header">
+    <a class="portal-brand" href="/"><img src="/stratos-logo.svg" alt="" width="42" height="42"><span>STRATOS<small>ADMINISTRATION</small></span></a>
+    <nav><a href="/">Public site</a><a href="/my-internships">Student portal</a><button id="signOut" type="button">Sign out</button></nav>
+  </header>
+  <main class="portal-main">
+    <div class="page-heading">
+      <div><p class="eyebrow">AUTHORIZED STAFF ONLY</p><h1>Registration overview</h1><p>Read-only dashboard. Metrics are computed from records allowed by the deployed Firestore rules.</p></div>
+      <div class="admin-actions"><button id="refreshRecords" type="button">Refresh</button><button id="exportCsv" type="button" disabled>Export filtered CSV</button></div>
+    </div>
+    <p id="adminStatus" class="portal-notice" role="status" aria-live="polite">Checking administrator authorization…</p>
+    <section class="admin-metrics" aria-label="Registration metrics">
+      <article><span>Registrations</span><strong id="metricRegistrations">—</strong></article>
+      <article><span>Linked unique students</span><strong id="metricStudents">—</strong></article>
+      <article><span>Free enrollments</span><strong id="metricFree">—</strong></article>
+      <article><span>Paid enrollments</span><strong id="metricPaid">—</strong></article>
+      <article><span>Pending payments</span><strong id="metricPending">—</strong></article>
+      <article><span>Verified revenue</span><strong id="metricRevenue">—</strong></article>
+    </section>
+    <section class="admin-breakdowns" aria-label="Registration breakdowns">
+      <article><h2>By category</h2><div id="categoryBreakdown"></div></article>
+      <article><h2>By domain</h2><div id="domainBreakdown"></div></article>
+      <article><h2>By package</h2><div id="planBreakdown"></div></article>
+      <article><h2>Student category combinations</h2><div id="combinationBreakdown"></div></article>
+      <article><h2>Project / submission status</h2><div id="projectBreakdown"></div></article>
+      <article><h2>Certificate status</h2><div id="certificateBreakdown"></div></article>
+    </section>
+    <section class="admin-records">
+      <div class="section-title"><div><p class="eyebrow">REGISTRATION RECORDS</p><h2>Student enrollments</h2></div><p id="recordCount">No records loaded</p></div>
+      <div class="admin-filters">
+        <label>Search<input id="search" type="search" placeholder="Registration ID, name, email, domain" autocomplete="off"></label>
+        <label>Category<select id="categoryFilter"><option value="">All categories</option><option value="instant">Instant</option><option value="short-term">Short-Term</option><option value="long-term">Long-Term</option><option value="summer">Summer</option></select></label>
+        <label>Payment<select id="paymentFilter"><option value="">All payment states</option><option>Paid</option><option>Pending</option><option>Not Required</option><option>Failed</option><option>Cancelled</option></select></label>
+        <label>Project<select id="projectFilter"><option value="">All project states</option><option>Not Started</option><option>Submitted</option><option>In Review</option><option>Approved</option><option>Rejected</option></select></label>
+        <label>Certificate<select id="certificateFilter"><option value="">All certificate states</option><option>Not Eligible</option><option>Pending</option><option>Issued</option><option>Revoked</option></select></label>
+      </div>
+      <div class="admin-table-scroll">
+        <table class="admin-table">
+          <thead><tr><th>Registration</th><th>Student</th><th>Category / domain</th><th>Package</th><th>Payment</th><th>Project</th><th>Certificate</th><th></th></tr></thead>
+          <tbody id="records"><tr><td colspan="8">No authorized records loaded.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="admin-pagination"><button id="previousPage" type="button" disabled>Previous</button><span id="pageLabel">Page 1</span><button id="nextPage" type="button" disabled>Next</button></div>
+    </section>
+    <dialog id="registrationDialog" class="admin-dialog">
+      <form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form>
+      <div id="registrationDetails"></div>
+    </dialog>
   </main>
+  <script type="module" src="/js/admin-dashboard.js"></script>
 </body>
 </html>

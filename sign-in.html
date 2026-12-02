@@ -35,14 +35,20 @@
     import { completePasswordlessSignIn, safePostSignInPath, sendPasswordlessLink, waitForAuthState } from "/js/firebase.js";
     const form=document.querySelector("#signInForm");
     const status=document.querySelector("#signInStatus");
+    const submit=form.querySelector('button[type="submit"]');
     const next=safePostSignInPath(new URLSearchParams(window.location.search).get("next"));
     form.addEventListener("submit",async(event)=>{
       event.preventDefault();
+      if(submit.disabled)return;
+      submit.disabled=true;
+      submit.setAttribute("aria-busy","true");
+      submit.textContent="Sending…";
       status.textContent="Sending secure sign-in link...";
       try{
         await sendPasswordlessLink(document.querySelector("#signInEmail").value.trim(),next);
         status.textContent="Check your email and open the sign-in link.";
       }catch(error){status.textContent=error.message||"Sign-in link could not be sent.";}
+      finally{submit.disabled=false;submit.removeAttribute("aria-busy");submit.textContent="Send Secure Sign-In Link";}
     });
     completePasswordlessSignIn().then((user)=>{
       if(user) window.location.replace(next);

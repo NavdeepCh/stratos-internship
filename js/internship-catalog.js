@@ -217,13 +217,129 @@ export const internshipCatalog = {
   }
 };
 
+
+// Shared project catalog: each brief includes deliverables and a review rubric.
+const additions = {
+  "CSE / IT": [ ["Frontend Development","Responsive interface","HTML, CSS, JavaScript"], ["Backend Development","Validated REST service","HTTP, APIs, testing"], ["Computer Networks","Simulated campus network","TCP/IP, subnetting"], ["Game Development","Playable puzzle game","Game logic, testing"], ["Blockchain Development","Local ledger simulation","Hashing, data structures"], ["Software Engineering","Requirements and testable application","Design, Git, testing"] ],
+  "AI & Data Science": [["Deep Learning","Image classifier on public data","Neural networks, evaluation"],["Generative AI","Grounded FAQ prototype","Prompt design, evaluation"],["Natural Language Processing","Text classification report","Tokenization, metrics"],["Computer Vision","Image inspection prototype","Image processing, metrics"],["Data Engineering","Batch data pipeline","ETL, validation"],["Business Intelligence","Interactive metrics dashboard","SQL, visualization"]],
+  "ECE": [["Embedded Systems","Simulated sensor controller","Microcontrollers, simulation"],["VLSI Design","Simulated logic circuit","HDL, verification"],["Digital Electronics","Digital counter simulation","Logic gates, timing"],["Communication Systems","Signal modulation simulation","Signals, analysis"],["Robotics","Simulated obstacle avoidance","Control, simulation"],["PCB Design","Low-voltage PCB layout exercise","Schematic, layout"]],
+  "EEE": [["Power Systems","Simulated load analysis","Power flow, modeling"],["Renewable Energy","Solar sizing study","Energy, spreadsheets"],["Electric Vehicles","Battery range model","Energy, modeling"],["Control Systems","Feedback controller simulation","Control, response"],["Industrial Automation","Simulated conveyor logic","PLC concepts, simulation"]],
+  "Mechanical": [["CAD and Product Design","Parametric bracket model","CAD, dimensions"],["Automotive Engineering","Vehicle efficiency study","Mechanics, analysis"],["Manufacturing Technology","Process planning study","Manufacturing, quality"],["Mechanical Design","Conceptual linkage model","Mechanics, CAD"],["Mechatronics","Simulated actuator system","Mechanics, controls"]],
+  "Civil": [["Construction Management","Sample construction schedule","Planning, estimation"],["Structural Design","Educational beam model","Statics, simulation"],["AutoCAD","Dimensioned floor plan","Drafting, CAD"],["Building Information Modeling","Sample building information model","BIM, documentation"],["Sustainable Infrastructure","Comparative materials study","Sustainability, analysis"]],
+  "Business": [["Human Resource Management","Sample onboarding plan","HR, process design"],["Finance","Fictional budget analysis","Budgeting, spreadsheets"],["Supply Chain Management","Inventory planning model","Logistics, forecasting"],["Project Management","Project schedule and risk register","Planning, risk"],["Operations Management","Process improvement study","Operations, metrics"]],
+  "Creative": [["Graphic Design","Brand identity concept","Typography, layout"],["Product Design","User-tested prototype","Research, prototyping"],["Content Creation","Editorial content portfolio","Writing, editing"],["Social Media Management","Sample campaign calendar","Content strategy, analytics"]]
+};
+const branchFor = name => {
+  if (/artificial|machine learning|data science|data analytics|deep learning|vision|generative|natural language|intelligence dashboard/i.test(name)) return "AI / Data Science";
+  if (/iot|internet of things|embedded|robot|electronics|vlsi|pcb|communication systems/i.test(name)) return "ECE";
+  if (/electrical|power systems|renewable|electric vehicle|control systems|automation/i.test(name)) return "EEE";
+  if (/mechanical|automotive|aerospace|cad|cam|manufacturing|mechatronics/i.test(name)) return "Mechanical";
+  if (/civil|structural|construction|autocad|building information|infrastructure/i.test(name)) return "Civil";
+  if (/marketing|business|entrepreneur|management|finance|banking|human resources|supply chain|accounting|operations|retail|psychology/i.test(name)) return "Business";
+  if (/ui\/ux|design|media|video|content|social|brand|fashion|graphic/i.test(name)) return "Creative";
+  return "CSE / IT";
+};
+
+const evaluationCriteria = [
+  "Requirements coverage (40%): deliver the scoped project behavior and explain any incomplete requirement.",
+  "Technical or subject-matter quality (25%): apply the listed skills accurately and use an appropriate method.",
+  "Validation and evidence (20%): include reproducible checks, results, and analysis of limitations.",
+  "Documentation and presentation (15%): provide clear setup or usage notes and a concise demonstration."
+];
+
+function projectBrief(item, categoryId) {
+  const skills = item.skills.length ? item.skills.join(", ") : "the selected domain fundamentals";
+  const milestones = item.milestones?.length
+    ? item.milestones
+    : ["Define scope and success criteria", "Build the project and document decisions", "Validate results and prepare a demonstration"];
+  const deliverables = item.deliverables?.length
+    ? item.deliverables
+    : ["Project artifact or prototype", "Requirements and validation summary", "Reproduction or usage guide"];
+  const requirements = [
+    `Complete the scoped project: ${item.project}.`,
+    `Demonstrate the use of ${skills} in the submitted work.`,
+    "Include a short requirements-to-results mapping and evidence for at least three representative cases.",
+    "Document assumptions, data sources, safety constraints, and known limitations."
+  ];
+  return {
+    categoryId,
+    title: item.project,
+    objective: item.objective || item.description,
+    requirements,
+    milestones,
+    deliverables,
+    evaluationCriteria
+  };
+}
+
+for (const [id, prefix, prices, weeks] of [["short-term","short",[0,99,299],[2,4,6]],["long-term","long",[0,199,399],[8,12,16]],["summer","summer",[0,149,349],[4,6,8]]]) {
+ const c = internshipCatalog[id];
+ const basic = ["Practical project and guidelines","Project submission and evaluation","Free digital completion certificate after approval","Unique certificate ID and QR verification","Download through My Internships"];
+ c.enrollment.enabled = false;
+ c.payment = { currency: "INR", checkoutEnabled: false, ownerApproved: false };
+ c.plans = ["Basic","Professional","Premium"].map((name,i)=>({
+  id:`${prefix}-${name.toLowerCase()}`,
+  name,
+  level:name,
+  weeks:weeks[i],
+  durationDays:weeks[i]*7,
+  priceINR:prices[i],
+  pricePaise:prices[i]*100,
+  amountPaise:prices[i]*100,
+  certificateIncluded:true,
+  instantPdfIncluded:i===2,
+  evaluationPriority:i===2,
+  recommended:i===1,
+  recommendationLabel:"Recommended",
+  projectScope:["Foundational project","Structured practical project","Advanced project with additional deliverables"][i],
+  benefits:[...basic,...(i>0?["Expanded project scope","Detailed evaluation feedback","Enhanced certificate design"]:[]),...(i===2?["Advanced project","Premium certificate design","Instant enrollment PDF after verified payment (requires document service)"]:[])]
+ }));
+ c.domains.forEach((d)=>{
+  d.branch=branchFor(d.name);
+  d.branches=[d.branch];
+  d.difficulty=id==="long-term"?"Intermediate":"Beginner";
+  d.categoryAvailability=[id];
+  d.projectBrief=projectBrief(d,id);
+  d.projectRequirements=d.projectBrief.requirements;
+  d.objectives=d.objectives?.length ? d.objectives : [d.projectBrief.objective, "Validate the project against documented success criteria."];
+  d.milestones=d.projectBrief.milestones;
+  d.deliverables=d.projectBrief.deliverables;
+  d.evaluationCriteria=d.projectBrief.evaluationCriteria;
+ });
+ for(const [branch,entries] of Object.entries(additions)) for(const [name,project,skills] of entries){
+  const key=name.toLowerCase().replace(/[^a-z0-9]+/g,"-"); if(c.domains.some(d=>d.id===key||d.name===name)) continue;
+  const scope=id==="long-term"?"Build, test and document a multi-stage":id==="summer"?"Prototype and present a portfolio-ready":"Create a focused";
+  const selectedBranch=branch==="AI & Data Science"?"AI / Data Science":branch;
+  const item=domain(key,name,"◈",`${scope} ${project.toLowerCase()}.`,skills.split(", "),project,{
+   branch:selectedBranch,
+   branches:[selectedBranch],
+   overview:project,
+   difficulty:id==="long-term"?"Intermediate":"Beginner",
+   categoryAvailability:[id],
+   objective:`Apply ${skills} to the project and evaluate the result.`,
+   objectives:[`Use ${skills} to complete ${project.toLowerCase()}.`,"Test the result against the stated success criteria.","Explain assumptions and limitations."],
+   milestones:["Define the scope, constraints, and success criteria.","Build or simulate the project and record key decisions.","Validate the result and prepare the final demonstration."],
+   deliverables:["Project artifact or prototype", "Requirements-to-results mapping", "Validation evidence and limitations report", "Reproduction or usage guide"],
+   evaluationCriteria,
+   reviewRequired:true,
+   enabled:false,
+   availabilityStatus:"planned"
+  });
+  item.projectBrief=projectBrief(item,id);
+  item.projectRequirements=item.projectBrief.requirements;
+  c.domains.push(item);
+ }
+}
 for (const category of Object.values(internshipCatalog)) {
   category.enrollment.available = Boolean(category.enrollment.enabled ?? category.enrollment.available);
   category.enrollment.deadline = category.enrollment.closesAt ?? category.enrollment.deadline ?? null;
   for (const plan of category.plans) {
     if (Number.isInteger(plan.weeks)) plan.durationDays = plan.weeks * 7;
   }
-  category.availableDomains = category.domains.map(({ id, name }) => ({ id, name }));
+  category.cataloguedDomains = category.domains.map(({ id, name, enabled, availabilityStatus }) => ({ id, name, enabled, availabilityStatus }));
+  category.availableDomains = category.domains
+    .filter(({ enabled, availabilityStatus, reviewRequired }) => enabled && availabilityStatus === "available" && !reviewRequired)
+    .map(({ id, name }) => ({ id, name }));
   category.availableSpecializations = [
     ...category.specializations,
     ...category.domains.flatMap((item) => item.specializations)

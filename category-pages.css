@@ -41,6 +41,13 @@ body.category-page {
 .legal-page .category-content ul { padding-left: 1.25rem; }
 .legal-page .category-content li { margin: .45rem 0; }
 .legal-page .legal-review { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .8rem !important; }
+.document-result { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: #fff; }
+.document-result h2 { margin-top: 0 !important; }
+.document-result dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: .8rem; }
+.document-result dl div { min-width: 0; }
+.document-result dt { color: var(--muted); font-size: .75rem; font-weight: 800; }
+.document-result dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.document-result[hidden] { display: none; }
 .category-page h1,
 .category-page h2,
 .category-page h3,
@@ -676,3 +683,5 @@ body.modal-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+/* Category storefront upgrade 2026-11-26 */
+.filter-bar,.enroll-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:20px 0;align-items:end}.filter-bar label,.enroll-form label{display:grid;gap:6px;font-weight:700;font-size:14px}.filter-bar input,.filter-bar select,.enroll-form input,.enroll-form select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #b8c0b8;border-radius:9px;background:white;color:#171b19}.filter-bar button{padding:12px;border:1px solid currentColor;border-radius:9px}.domain-card[hidden]{display:none!important}.domain-card:has([aria-pressed=true]){outline:3px solid var(--category-accent)}.premium-plan{background:#202923!important;color:#fff!important}.premium-plan p,.premium-plan li,.premium-plan h3{color:#fff!important}.premium-plan .button{background:#c9f36a;color:#172018}.enroll-form .consent{display:flex;align-items:center;grid-column:1/-1}.consent input{width:auto}.enroll-form [role=status]{grid-column:1/-1}.category-page{scroll-behavior:smooth}.category-page section{scroll-margin-top:110px}.hero{border-top:5px solid var(--category-accent)}.filter-bar{background:#fff;padding:16px;border-radius:14px}.application-panel{overflow-wrap:anywhere}

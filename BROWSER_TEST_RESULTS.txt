@@ -1,0 +1,26 @@
+Browser verification summary
+============================
+
+Environment
+-----------
+- Built the Pages output and served an isolated copy with Wrangler Pages Dev and the root Pages middleware.
+- No .env or .dev.vars files were copied or loaded.
+- Chromium Headless at 1440x1000 (desktop) and 390x844 (mobile).
+- 17 routes checked at both viewport sizes; 34 viewport/route captures saved under release-artifacts/browser-screenshots/.
+
+Results
+-------
+- Homepage, all three category storefronts, sign-in, student dashboard, invalid detail route, admin, certificate verification, legal/support routes and custom 404 resolved as expected.
+- All requested content routes returned HTTP 200; the deliberate missing-route check returned HTTP 404.
+- Unauthenticated requests to My Internships and detail redirected to sign-in; Admin redirected to sign-in with its return path.
+- No horizontal overflow or broken local images on the checked pages.
+- Category browser interactions passed: domain search, AI/Data Science branch filter, domain and Basic plan selection, saved selection, required-form validation, and 2-week end-date calculation.
+- Preview responses carried X-Robots-Tag: noindex, nofollow. Public marketing pages retained indexable robots metadata; account pages were noindex.
+- 34 desktop/mobile screenshots were captured.
+
+Limitations
+-----------
+- The homepage's existing anonymous Firebase Auth request received HTTP 403 from the local preview origin. The request was rejected; no Firestore write or successful Firebase sign-in occurred. This is not a production-domain authentication verification.
+- No real account credentials were used. Live registration, Razorpay checkout/cancellation, payment recovery, Worker calls, Firestore reads/writes, certificate downloads, and email delivery were not exercised.
+- A 404 console message occurred only for the intentional missing-route check. No local asset failures or page runtime exceptions were recorded.
+- These checks establish local Pages rendering and interaction behavior only, not production backend readiness.

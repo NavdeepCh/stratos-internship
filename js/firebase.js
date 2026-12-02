@@ -33,13 +33,14 @@ export function safePostSignInPath(next) {
     const target = new URL(next || "/my-internships", window.location.origin);
     const allowedPaths = new Set([
       "/my-internships",
+      "/admin",
       "/short-term-internships/",
       "/long-term-internships/",
       "/summer-internships/"
     ]);
     if (target.origin !== window.location.origin
       || !allowedPaths.has(target.pathname)
-      || (target.hash && target.hash !== "#domains")
+      || (target.hash && !["#domains", "#application"].includes(target.hash))
       || target.search) return "/my-internships";
     return `${target.pathname}${target.hash}`;
   } catch {

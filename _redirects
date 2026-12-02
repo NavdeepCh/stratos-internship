@@ -1,6 +1,12 @@
- /admin /admin.html 200
- /sign-in /sign-in.html 200
- /my-internships /my-internships.html 200
- /my-internships/* /my-internships-detail.html 200
- /instant-internship-certificate /#instant-certificate 302
- /stratos_global_internship_verification_portal.html /#verification 301
+/admin/ /admin 301
+/sign-in/ /sign-in 301
+/my-internships/ /my-internships 301
+/certificate-verification/ /certificate-verification 301
+/about/ /about 301
+/contact/ /contact 301
+/short-term-internships /short-term-internships/ 301
+/long-term-internships /long-term-internships/ 301
+/summer-internships /summer-internships/ 301
+/terms-and-conditions /terms-of-service 200
+/instant-internship-certificate /certificate-verification 301
+/stratos_global_internship_verification_portal.html /certificate-verification 301

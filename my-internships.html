@@ -7,10 +7,12 @@
   <title>My Internships | Stratos Virtual Internships</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/portal.css">
   <style>
     :root { --ink:#171b19; --muted:#6b716c; --green:#c9f36a; --paper:#f5f5f0; --line:#d9ddd5; }
     body { margin:0; font-family:"DM Sans",sans-serif; color:var(--ink); background:var(--paper); }
     h1,h2,h3 { font-family:"Manrope",sans-serif; letter-spacing:-.04em; }
+    .internship-card { border-top: 5px solid var(--category-accent, #c9f36a); }
   </style>
 <link rel="icon" sizes="16x16 32x32 48x48" href="/favicon.ico"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"></head>
 <body>
@@ -27,9 +29,23 @@
   <script type="module">
     import { requireStudent, signOutStudent } from "/js/auth.js";
     import { getStudentEnrollmentCollection } from "/js/enrollment-service.js";
+    import { getInternshipPlan } from "/js/internship-catalog.js";
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[character]);
+    const categoryAccents = { instant: "#71a86a", "short-term": "#4d8060", "long-term": "#5476a8", summer: "#c27b1f" };
+    const dateLabel = (value) => {
+      const date = new Date(typeof value?.toDate === "function" ? value.toDate() : value);
+      return Number.isNaN(date.getTime()) ? "Not available" : new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(date);
+    };
+    const secureDocument = (value) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" ? url.href : "";
+      } catch {
+        return "";
+      }
+    };
     document.querySelector("#signOut").addEventListener("click",signOutStudent);
     requireStudent(async(user) => {
       document.querySelector("#welcome").textContent = `Welcome back, ${user.displayName || user.email || "student"}`;
@@ -43,18 +59,29 @@
         }
         grid.innerHTML = enrollments.length ? enrollments.map((item) => {
           const registrationId = String(item.registrationId || "");
-          const href = `/my-internships/${encodeURIComponent(registrationId)}`;
+          const href = `/my-internships-detail?registrationId=${encodeURIComponent(registrationId)}`;
+          const categoryId = String(item.categoryId || "instant");
+          const accent = categoryAccents[categoryId] || "#c9f36a";
+          const plan = getInternshipPlan(categoryId, String(item.planId || ""));
+          const durationDays = Number.isInteger(item.durationDays) ? item.durationDays : plan?.durationDays;
+          const duration = Number.isInteger(durationDays) ? `${durationDays} days` : "Not available";
+          const categoryLabel = { instant: "Instant Internship", "short-term": "Short-Term Internship", "long-term": "Long-Term Internship", summer: "Summer Internship" }[categoryId] || "Internship";
+          const enrollmentDocumentUrl = secureDocument(item.enrollmentDocumentUrl);
+          const certificateUrl = secureDocument(item.completionCertificateUrl);
           return `
-            <a href="${href}" class="block bg-white border border-[var(--line)] rounded-2xl p-6 hover:border-[var(--ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]">
-              <p class="text-xs font-extrabold uppercase tracking-wide text-[var(--muted)]">${escapeHtml(item.categoryName || item.category || "Internship")}</p>
+            <a href="${href}" class="internship-card block bg-white border border-[var(--line)] rounded-2xl p-6 hover:border-[var(--ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]" style="--category-accent:${accent}">
+              <p class="text-xs font-extrabold uppercase tracking-wide text-[var(--muted)]">${escapeHtml(item.categoryName || item.category || categoryLabel)}</p>
               <h2 class="text-xl font-black mt-2">${escapeHtml(item.domainName || item.track || item.domain || "Internship")}</h2>
               <p class="text-xs text-[var(--muted)] mt-2">Registration ID: ${escapeHtml(registrationId)}</p>
               <p class="text-sm mt-4">${escapeHtml(item.planName || item.plan || "Plan details unavailable")}</p>
               <div class="mt-5 text-xs space-y-2">
+                <p><strong>Duration:</strong> ${escapeHtml(duration)}</p>
+                <p><strong>Dates:</strong> ${escapeHtml(dateLabel(item.startDate))} – ${escapeHtml(dateLabel(item.endDate))}</p>
                 <p><strong>Payment:</strong> ${escapeHtml(item.paymentStatus || "Status unavailable")}</p>
                 <p><strong>Internship:</strong> ${escapeHtml(item.internshipStatus || item.projectStatus || "Status unavailable")}</p>
                 <p><strong>Certificate:</strong> ${escapeHtml(item.certificateStatus || "Status unavailable")}</p>
               </div>
+              <p class="mt-4 text-xs text-[var(--muted)]">Documents: ${enrollmentDocumentUrl ? "Enrollment confirmation available" : "No enrollment document"} · ${certificateUrl ? "Completion certificate available" : "No completion certificate"}</p>
               <p class="mt-5 text-xs font-extrabold underline">View internship details →</p>
             </a>`;
         }).join("") : `

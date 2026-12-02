@@ -1,0 +1,78 @@
+Stratos repository implementation summary
+==========================================
+
+This branch continues the existing payment-cleanup implementation and merges the fetched origin/main changes. The Pages build, storefront, account interfaces and backend contracts were completed or clarified without deploying Workers, changing live Firebase data/rules, changing credentials, sending customer email or making live payments.
+
+Implemented
+-----------
+- Preserved the homepage and existing Instant Internship form/integrations; added clearer separation between the Instant flow and three category storefronts.
+- Completed the shared catalog, category storefront rendering, per-category plans, search/branch filters, form validation, date calculation, saved selection, fail-closed capabilities and payment-recovery UI.
+- Added category-aware student and read-only admin portals with private-route noindex, owner/auth checks, verified-payment metrics, CSV safety and status/document views.
+- Added static certificate verification and owner-review legal/support pages; kept missing Worker, Firestore and submission services explicitly unavailable.
+- Removed unused Pages API proxy functions so the frontend talks to existing Workers directly; Pages retains only preview noindex middleware.
+- Added build allowlisting, generated version metadata, redirect-loop corrections, deployment/configuration and readiness documentation, and focused automated tests.
+- Browser-tested 17 routes at desktop/mobile sizes and captured 34 screenshots in the separate local `release-artifacts` directory. That directory is not tracked or included in the repository source archive.
+
+Known incomplete requirements
+-----------------------------
+- Only 20 domains per category are enabled (not the requested 36); more remain under project-operations review.
+- Category enrollment/payment/recovery is not live-ready until registration/payment Workers implement schema v2 and Firestore owner access is deployed.
+- Student/admin records were not tested with authenticated production accounts. The admin interface has no local-fixture mode.
+- Document verification/download, project submission/evaluation and completion-document delivery need backend implementation.
+- Existing Instant cards show ₹99/₹199/₹299 while the current beta checkout sends ₹1. The disclosure is present; the owner must reconcile intended commercial pricing before production.
+- Legal/support drafts require owner review; no Worker deployment or production data change was performed.
+
+Changed paths (52)
+------------------
+BROWSER_TEST_RESULTS.txt
+CATEGORY_CHECKOUT_HANDOFF.md
+CHANGE_SUMMARY.txt
+CLOUDFLARE_WORKER_UPDATE_GUIDE.md
+FINAL_DEPLOYMENT_GUIDE.md
+FIRESTORE_SCHEMA_AND_MIGRATION.md
+FRONTEND_HANDOFF.md
+PRODUCTION_READINESS_REPORT.md
+README.md
+_redirects
+about.html
+admin.html
+category-pages.css
+certificate-eligibility-policy.html
+certificate-verification.html
+contact.html
+firestore.proposed.rules
+functions/_middleware.js
+functions/_shared/category-proxy.js (removed)
+functions/api/admin-action.js (removed)
+functions/api/category-capabilities.js (removed)
+functions/api/category-payment.js (removed)
+functions/api/category-records.js (removed)
+functions/api/category-register.js (removed)
+index.html
+js/admin-dashboard.js
+js/category-checkout.js
+js/category-enrollment.js
+js/category-page.js
+js/enrollment-service.js
+js/firebase.js
+js/internship-catalog.js
+my-internships-detail.html
+my-internships.html
+package.json
+payment-and-delivery-policy.html
+portal.css
+privacy-policy.html
+refund-policy.html
+scripts/build-pages.js
+scripts/test-category-enrollment.js
+scripts/test-deployment-config.js
+scripts/test-inline-scripts.js
+scripts/test-internship-catalog.js
+scripts/test-notification-worker.js
+scripts/test.js
+sign-in.html
+sitemap.xml
+stratos_global_internship_verification_portal.html (removed)
+terms-of-service.html
+version.json
+worker.js

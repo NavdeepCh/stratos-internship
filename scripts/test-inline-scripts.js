@@ -11,6 +11,7 @@ const files = [
   "my-internships.html",
   "my-internships-detail.html",
   "admin.html",
+  "certificate-verification.html",
   "short-term-internships/index.html",
   "long-term-internships/index.html",
   "summer-internships/index.html"

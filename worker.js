@@ -1,10 +1,13 @@
 // Cloudflare Worker: Firestore-verified registration notifications (no D1).
 // Secrets: GOOGLE_SERVICE_ACCOUNT_JSON, BREVO_API_KEY.
-// Optional variable: NOTIFY_TO_EMAIL (defaults to the mailbox below).
+// Variables: NOTIFY_FROM_EMAIL (verified Brevo sender), NOTIFY_TO_EMAIL.
 const PROJECT = 'stratos-global-edu';
 const APP = 'stratos-global-edu';
 const DATABASE = '(default)';
-const ALLOWED_ORIGIN = 'https://stratos-internship.pages.dev';
+const ALLOWED_ORIGINS = new Set([
+  'https://internships.stratosglobal.tech',
+  'https://stratos-internship.pages.dev'
+]);
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/${DATABASE}/documents`;
 const ORDERS = `artifacts/${APP}/public/data/orders`;
 const MARKERS = 'stratosNotificationReceipts';
@@ -13,6 +16,7 @@ const base64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).r
 const decodeBase64url = str => Uint8Array.from(atob(str.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(str.length/4)*4,'=')), c=>c.charCodeAt(0));
 const json = (obj,status=200,origin=null) => new Response(JSON.stringify(obj),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store',...(origin?{'Access-Control-Allow-Origin':origin,'Vary':'Origin'}:{})}});
 const field = (doc,key) => doc.fields?.[key]?.stringValue ?? '';
+const numberField = (doc,key) => Number(doc.fields?.[key]?.integerValue ?? doc.fields?.[key]?.doubleValue ?? doc.fields?.[key]?.stringValue ?? 0);
 const pemToBytes = pem => Uint8Array.from(atob(pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'')),c=>c.charCodeAt(0));
 async function signJwt(account,scope){
   const now=Math.floor(Date.now()/1000);
@@ -57,18 +61,21 @@ async function firestore(path,accessToken,options={}){
 const escapeHtml=value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
 function registrationHtml(order,orderId){
+  const paymentNotRequired=field(order,'paymentStatus')==='Not Required'||order.fields?.paymentRequired?.booleanValue===false;
+  const paymentMessage=paymentNotRequired?'Free enrollment confirmed':'Payment is currently <strong>⏳ Payment Pending</strong>.';
+  const nextStep=paymentNotRequired?'Your free internship registration is confirmed. Sign in to view the project requirements.':'Complete the payment to confirm your registration.';
   return `<!doctype html><html><body style="margin:0;background:#f5f5f0;font-family:Arial,sans-serif;color:#171b19">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:32px 16px">
   <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border-radius:16px;border:1px solid #d9ddd5;overflow:hidden">
   <tr><td style="background:#202723;padding:22px;color:#fff;font-weight:800">STRATOS GLOBAL EDUCATION</td></tr>
   <tr><td style="padding:28px"><h1 style="font-size:22px;margin:0 0 12px">📝 Registration Received</h1>
-  <p>Hello ${escapeHtml(field(order,'fullName')||'Student')},</p><p>We received your internship registration. Payment is currently <strong>⏳ Payment Pending</strong>.</p>
-  <div style="background:#f5f5f0;border-radius:12px;padding:16px;font-size:14px;line-height:1.8"><strong>Registration ID:</strong> ${escapeHtml(orderId)}<br><strong>Domain:</strong> ${escapeHtml(field(order,'track')||field(order,'domain'))}<br><strong>Tier:</strong> ${escapeHtml(field(order,'tier'))}</div>
-  <p style="font-size:13px;color:#6b716c">Complete the payment to confirm your registration.</p></td></tr></table></td></tr></table></body></html>`;
+  <p>Hello ${escapeHtml(field(order,'fullName')||'Student')},</p><p>We received your internship registration. ${paymentMessage}</p>
+  <div style="background:#f5f5f0;border-radius:12px;padding:16px;font-size:14px;line-height:1.8"><strong>Registration ID:</strong> ${escapeHtml(orderId)}<br><strong>Domain:</strong> ${escapeHtml(field(order,'track')||field(order,'domain')||field(order,'domainName'))}<br><strong>Tier:</strong> ${escapeHtml(field(order,'tier')||field(order,'planName')||field(order,'package'))}</div>
+  <p style="font-size:13px;color:#6b716c">${nextStep}</p></td></tr></table></td></tr></table></body></html>`;
 }
 
 function paymentHtml(order,orderId){
-  const amount=Number(field(order,'paymentAmount')||0)/100;
+  const amount=(numberField(order,'paymentAmount')||numberField(order,'amountPaidPaise'))/100;
   const date=field(order,'paymentVerifiedAt')||new Date().toISOString();
   return `<!doctype html><html><body style="margin:0;background:#f5f5f0;font-family:Arial,sans-serif;color:#171b19">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:32px 16px">
@@ -85,7 +92,7 @@ function paymentHtml(order,orderId){
 }
 
 async function notify(request,env,origin){
-  if(!env.BREVO_API_KEY||!env.GOOGLE_SERVICE_ACCOUNT_JSON) return json({error:'Worker secrets not configured'},500,origin);
+  if(!env.BREVO_API_KEY||!env.GOOGLE_SERVICE_ACCOUNT_JSON||!env.NOTIFY_FROM_EMAIL||!env.NOTIFY_TO_EMAIL) return json({error:'Worker configuration not complete'},500,origin);
   const match=/^Bearer (.+)$/.exec(request.headers.get('Authorization')||'');
   if(!match) return json({error:'Firebase authentication required'},401,origin);
   let user;
@@ -103,18 +110,20 @@ async function notify(request,env,origin){
   const order=await orderResponse.json();
   if(field(order,'userId')!==user.sub) return json({error:'Order ownership mismatch'},403,origin);
   if(!field(order,'email')||!field(order,'fullName')) return json({error:'Incomplete order'},422,origin);
-  if(event==='payment'&&(field(order,'paymentStatus')!=='Paid'||field(order,'paymentVerified')!=='true')) return json({error:'Payment is not verified'},409,origin);
+  const paymentIsVerified=field(order,'paymentVerified')==='true'||order.fields?.paymentVerified?.booleanValue===true;
+  if(event==='payment'&&(field(order,'paymentStatus')!=='Paid'||!paymentIsVerified)) return json({error:'Payment is not verified'},409,origin);
 
   const markerId=`${orderId}:${event}`;
   const markerResponse=await firestore(`${MARKERS}/${markerId}`,token,{method:'GET'});
   if(markerResponse.ok) return json({status:'already_processed',orderId,event},200,origin);
-  const markerCreate=await firestore(`${MARKERS}/${markerId}`,token,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{orderId:{stringValue:orderId},event:{stringValue:event},status:{stringValue:'processing'},createdAt:{timestampValue:new Date().toISOString()}}})});
+  const markerCreate=await firestore(`${MARKERS}?documentId=${encodeURIComponent(markerId)}`,token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{orderId:{stringValue:orderId},event:{stringValue:event},status:{stringValue:'processing'},createdAt:{timestampValue:new Date().toISOString()}}})});
+  if(markerCreate.status===409) return json({status:'already_processed',orderId,event},200,origin);
   if(!markerCreate.ok) throw Error(`Notification marker creation HTTP ${markerCreate.status}`);
 
   const studentEmail=field(order,'email');
   const subject=event==='payment'?`✅ Payment Confirmed | Stratos — ${orderId}`:`📝 Registration Received | Stratos — ${orderId}`;
   const html=event==='payment'?paymentHtml(order,orderId):registrationHtml(order,orderId);
-  const brevo=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'Content-Type':'application/json','api-key':env.BREVO_API_KEY},body:JSON.stringify({sender:{name:'Stratos Global Edu',email:'ravipullala22@gmail.com'},to:[{email:studentEmail},{email:env.NOTIFY_TO_EMAIL||'stratosedu.notifications@proton.me'}],subject,htmlContent:html})});
+  const brevo=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'Content-Type':'application/json','api-key':env.BREVO_API_KEY},body:JSON.stringify({sender:{name:'Stratos Global Edu',email:env.NOTIFY_FROM_EMAIL},to:[{email:studentEmail},{email:env.NOTIFY_TO_EMAIL}],subject,htmlContent:html})});
   if(!brevo.ok){
     await firestore(`${MARKERS}/${markerId}`,token,{method:'DELETE'});
     return json({error:'Email provider rejected notification'},502,origin);
@@ -127,8 +136,11 @@ export default {
     if(request.method==='GET'&&url.pathname==='/') return new Response('Stratos Notification Worker is running',{status:200});
     if(url.pathname!=='/registration-notification') return json({error:'Not found'},404);
     const origin=request.headers.get('Origin');
-    if(origin&&origin!==ALLOWED_ORIGIN) return json({error:'Origin not allowed'},403);
-    if(request.method==='OPTIONS') return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ALLOWED_ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'3600','Vary':'Origin'}});
+    if(origin&&!ALLOWED_ORIGINS.has(origin)) return json({error:'Origin not allowed'},403);
+    if(request.method==='OPTIONS'){
+      if(!origin||!ALLOWED_ORIGINS.has(origin)) return json({error:'Origin not allowed'},403);
+      return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'3600','Vary':'Origin'}});
+    }
     if(request.method!=='POST') return json({error:'Method not allowed'},405,origin);
     try{return await notify(request,env,origin);}catch(e){console.error('Notification failure:',e.message);return json({error:'Notification processing failed'},500,origin);}
   }
