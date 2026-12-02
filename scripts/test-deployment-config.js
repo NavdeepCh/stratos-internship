@@ -103,6 +103,7 @@ for (const path of [
   assert.match(html, /src="\/js\/category-page\.js\?v=dp1"/, `${path} must load versioned category JavaScript`);
 }
 const categoryPage = await readFile(join(output, "js/category-page.js"), "utf8");
+assert.match(categoryPage, /data-release-version="DP 1">Deployment check · DP 1/);
 assert.match(categoryPage, /from "\.\/internship-catalog\.js\?v=dp1"/);
 assert.match(categoryPage, /import\("\.\/category-checkout\.js\?v=dp1"\)/);
 assert.match(categoryPage, /import\("\.\/firebase\.js\?v=dp1"\)/);

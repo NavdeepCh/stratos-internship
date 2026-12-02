@@ -214,6 +214,7 @@ app.innerHTML = `
   <main>
     <section class="hero">
       <div class="hero-content">
+        <p class="release-version-tag" data-release-version="DP 1">Deployment check · DP 1</p>
         <p class="eyebrow">${escapeHtml(category.name)} · VIRTUAL PROGRAM</p>
         <h1><span>${headings[categoryId][0]}</span><em>${headings[categoryId][1]}</em></h1>
         <p class="hero-description">${escapeHtml(category.description)} Explore domains and compare plans before choosing a project.</p>
